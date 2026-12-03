@@ -4,12 +4,15 @@
  * offers at Owlet's rate + 10%. Throttled to once every 6 hours; safe to call
  * on every visit to the new-order page.
  *
+ * Body { force: true } skips the TTL and rebuilds immediately (needed after
+ * catalog classification changes).
+ *
  * GET /api/catalog/sync
  * Ops refresh: runs the same sync only while catalog_sync.refresh_requested_at
- * is set, then clears it. Use it when nobody is signed in to trigger a sync.
+ * is set, then clears it.
  */
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -23,11 +26,6 @@ const SYNC_TTL_MS = 6 * 60 * 60 * 1000;
 const OFFER_CHUNK = 400;
 const FALLBACK_NGN_PER_USD = 1600;
 
-/**
- * Owlet quotes in USD; Galago sells in naira. Take the higher of the
- * configured rate and the live market USD→NGN rate so a stale configuration
- * can never price a service below Owlet's cost + 10%.
- */
 async function ngnPerUsd() {
   const configured = Number(
     process.env.OWLET_NGN_RATE || process.env.USDT_NGN_RATE || 0
@@ -91,6 +89,15 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       .upsert(plan.platforms, { onConflict: "id" });
     if (platformError) throw platformError;
 
+    // New classification creates platform+action services. Deactivate old
+    // platform-only rows so the picker only shows actionable groups.
+    if (force) {
+      await admin
+        .from("services")
+        .update({ is_active: false })
+        .eq("is_active", true);
+    }
+
     const { data: serviceRows, error: serviceError } = await admin
       .from("services")
       .upsert(plan.services, { onConflict: "platform_id,name" })
@@ -151,7 +158,7 @@ async function runSync(admin: SupabaseClient, force: boolean) {
   }
 }
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
     const supabase = await createClient();
     const {
@@ -161,7 +168,15 @@ export async function POST() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    return runSync(createAdminClient(), false);
+    let force = false;
+    try {
+      const body = await req.json();
+      force = Boolean(body?.force);
+    } catch {
+      force = false;
+    }
+
+    return runSync(createAdminClient(), force);
   } catch (err) {
     console.error("catalog sync:", err);
     return NextResponse.json(
