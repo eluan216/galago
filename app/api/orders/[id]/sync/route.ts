@@ -1,6 +1,7 @@
 /**
  * POST /api/orders/[id]/sync
- * Poll Owlet status for this order and settle / release / mark processing.
+ * Poll Owlet status and settle / release / mark processing.
+ * Settlement only runs after provider status — not user self-serve.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -11,9 +12,11 @@ import {
   mapOwletStatus,
   owletOrderStatus,
 } from "@/lib/providers/owlet";
+import { apiError, logServerError } from "@/lib/security/http";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -23,15 +26,17 @@ export async function POST(
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) return apiError(401, "Unauthorized");
+
+    const rl = rateLimit(`order_sync:${clientKey(req, user.id)}`, 30, 60_000);
+    if (!rl.ok) {
+      return apiError(429, "Too many requests", {
+        retry_after: rl.retryAfterSec,
+      });
     }
 
     if (!isOwletEnabled()) {
-      return NextResponse.json(
-        { error: "Provider sync is not enabled" },
-        { status: 503 }
-      );
+      return apiError(503, "Provider sync is not enabled");
     }
 
     const admin = createAdminClient();
@@ -42,9 +47,7 @@ export async function POST(
       .eq("user_id", user.id)
       .single();
 
-    if (!order) {
-      return NextResponse.json({ error: "Order not found" }, { status: 404 });
-    }
+    if (!order) return apiError(404, "Order not found");
 
     if (["completed", "failed"].includes(order.status)) {
       return NextResponse.json({
@@ -55,29 +58,18 @@ export async function POST(
     }
 
     if (!order.provider_order_id) {
-      return NextResponse.json(
-        {
-          error: "No provider order id — manual Settle/Release or re-dispatch",
-          status: order.status,
-        },
-        { status: 400 }
-      );
+      return apiError(400, "Order has not been dispatched to the provider yet");
     }
 
     const remote = await owletOrderStatus(order.provider_order_id);
     if (remote.error) {
-      return NextResponse.json(
-        { error: remote.error, provider_status: remote },
-        { status: 502 }
-      );
+      logServerError("owlet_status", remote.error);
+      return apiError(502, "Provider status unavailable");
     }
 
     const mapped = mapOwletStatus(remote.status);
 
     if (mapped.action === "settle_partial") {
-      // Owlet reports how much it could not deliver in `remains`, and refunds
-      // that part to the Owlet wallet. Charge only what landed and return the
-      // rest of the hold to the customer.
       const remains = Number(remote.remains);
       const delivered = Number.isFinite(remains)
         ? Math.min(
@@ -96,23 +88,18 @@ export async function POST(
           }
         );
         if (error) {
-          return NextResponse.json(
-            { error: "Partial settle failed", detail: error.message },
-            { status: 500 }
-          );
+          logServerError("settle_partial", error);
+          return apiError(500, "Partial settle failed");
         }
         return NextResponse.json({
           ok: true,
           action: "settle_partial",
           delivered_qty: delivered,
           ordered_qty: order.quantity,
-          provider: remote,
+          provider_status: remote.status,
           result,
         });
       }
-
-      // No usable `remains` — fall through to a full settle rather than
-      // guessing at a delivery count.
     }
 
     if (mapped.action === "settle" || mapped.action === "settle_partial") {
@@ -121,10 +108,8 @@ export async function POST(
         p_order_id: id,
       });
       if (error) {
-        return NextResponse.json(
-          { error: "Settle failed", detail: error.message },
-          { status: 500 }
-        );
+        logServerError("complete_order_sync", error);
+        return apiError(500, "Settle failed");
       }
       await admin.from("order_events").insert({
         order_id: id,
@@ -134,7 +119,7 @@ export async function POST(
       return NextResponse.json({
         ok: true,
         action: "settle",
-        provider: remote,
+        provider_status: remote.status,
         result,
       });
     }
@@ -145,10 +130,8 @@ export async function POST(
         p_order_id: id,
       });
       if (error) {
-        return NextResponse.json(
-          { error: "Release failed", detail: error.message },
-          { status: 500 }
-        );
+        logServerError("release_order_sync", error);
+        return apiError(500, "Release failed");
       }
       await admin.from("order_events").insert({
         order_id: id,
@@ -158,7 +141,7 @@ export async function POST(
       return NextResponse.json({
         ok: true,
         action: "release",
-        provider: remote,
+        provider_status: remote.status,
         result,
       });
     }
@@ -174,16 +157,10 @@ export async function POST(
       ok: true,
       action: mapped.action,
       status: order.status,
-      provider: remote,
+      provider_status: remote.status,
     });
   } catch (err) {
-    console.error(err);
-    return NextResponse.json(
-      {
-        error: "Sync failed",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 }
-    );
+    logServerError("order_sync", err);
+    return apiError(500, "Sync failed");
   }
 }
