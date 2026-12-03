@@ -14,6 +14,7 @@ const signupUrl = new URL(
  * Galago landing v3
  * Electric blue + lime, bold Outfit, consistent bushbaby mark,
  * marquee ribbons, interactive hold demo.
+ * Signup QR lives on the final CTA (next to Create your account).
  */
 export default function HomePage() {
   return (
@@ -71,25 +72,17 @@ export default function HomePage() {
 
           <p className="relative z-[3] max-w-[430px] text-[17px] mt-8 mb-6 text-[#e7e5ff]">
             Explore supported digital services, Nigerian bill payments and
-            eSIM plans in one account. Fund your wallet when you&apos;re ready,
+            eSIM plans in one account. Fund your wallet when you're ready,
             place an order, and track its status from your dashboard.
           </p>
 
-          <div className="relative z-[3] flex flex-wrap items-center gap-3.5 pb-28">
-            <div className="flex flex-wrap gap-3.5">
-              <Link href="/auth/signup" className="btn-galago">
-                Get started
-              </Link>
-              <a href="#services" className="btn-galago btn-galago-outline">
-                Explore services
-              </a>
-            </div>
-            <div className="flex items-center gap-3 rounded-2xl bg-white p-2.5 pr-4 text-[var(--ink)] shadow-[0_8px_24px_rgba(10,5,90,0.3)]">
-              <SignupQRCode value={signupUrl} size={160} />
-              <p className="m-0 max-w-[90px] text-sm font-bold leading-tight">
-                Scan to sign up
-              </p>
-            </div>
+          <div className="relative z-[3] flex flex-wrap gap-3.5 pb-28">
+            <Link href="/auth/signup" className="btn-galago">
+              Get started
+            </Link>
+            <a href="#services" className="btn-galago btn-galago-outline">
+              Explore services
+            </a>
           </div>
         </div>
 
@@ -191,7 +184,7 @@ export default function HomePage() {
                   <>
                     Airtime
                     <br />
-                    &amp; data
+                    & data
                   </>
                 ),
                 body: "Top up supported Nigerian mobile networks.",
@@ -228,7 +221,7 @@ export default function HomePage() {
                       <span>Verify</span>
                     </div>
                     <div className="flex justify-between bg-white/14 rounded-lg px-2.5 py-1.5">
-                      <span>TV &amp; education</span>
+                      <span>TV & education</span>
                       <span>Pay</span>
                     </div>
                     <b className="text-[11px] tracking-[0.08em] uppercase text-center mt-auto opacity-90">
@@ -348,7 +341,7 @@ export default function HomePage() {
           </div>
           <div>
             <h2 className="font-black uppercase tracking-tight text-[clamp(34px,5vw,56px)] leading-[0.98]">
-              Your orders don&apos;t have to wait for you.
+              Your orders don't have to wait for you.
             </h2>
             <p className="text-[var(--mu)] text-[19px] max-w-[520px] mt-4 mb-7">
               Galago routes requests through connected service providers and
@@ -408,28 +401,49 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Final CTA */}
-      <section className="bg-[var(--li)] text-[var(--ink)] py-[100px] text-center">
+      {/* Final CTA + signup QR */}
+      <section className="bg-[var(--li)] text-[var(--ink)] py-[100px]">
         <div className="max-w-[1180px] mx-auto px-6">
-          <h2 className="font-black uppercase tracking-tight text-[clamp(34px,5vw,56px)] leading-[0.98] mx-auto mb-4">
-            Digital services. Simplified.
-          </h2>
-          <p className="max-w-[520px] mx-auto mb-8 font-medium text-[19px]">
-            Manage your wallet, explore available services and follow your
-            orders in one place.
-          </p>
-          <Link
-            href="/auth/signup"
-            className="btn-galago"
-            style={{
-              background: "var(--ink)",
-              color: "var(--li)",
-              boxShadow: "0 5px 0 #000",
-              borderColor: "#000",
-            }}
-          >
-            Create your account
-          </Link>
+          <div className="flex flex-col lg:flex-row items-center justify-center gap-10 lg:gap-14">
+            <div className="text-center lg:text-left max-w-[520px]">
+              <h2 className="font-black uppercase tracking-tight text-[clamp(34px,5vw,56px)] leading-[0.98] mb-4">
+                Digital services. Simplified.
+              </h2>
+              <p className="mb-8 font-medium text-[19px]">
+                Manage your wallet, explore available services and follow your
+                orders in one place.
+              </p>
+              <Link
+                href="/auth/signup"
+                className="btn-galago"
+                style={{
+                  background: "var(--ink)",
+                  color: "var(--li)",
+                  boxShadow: "0 5px 0 #000",
+                  borderColor: "#000",
+                }}
+              >
+                Create your account
+              </Link>
+            </div>
+
+            <div className="shrink-0 flex flex-col items-center gap-3">
+              <div
+                className="relative rounded-[28px] bg-[var(--ink)] p-3.5 shadow-[0_12px_0_#000,0_18px_40px_rgba(10,5,90,0.25)]"
+                style={{ outline: "3px dashed var(--ink)", outlineOffset: "6px" }}
+              >
+                <div className="rounded-[20px] bg-white p-3">
+                  <SignupQRCode value={signupUrl} size={168} />
+                </div>
+              </div>
+              <p className="m-0 text-center text-[13px] font-extrabold uppercase tracking-[0.08em]">
+                Scan to open signup
+              </p>
+              <p className="m-0 text-center text-[12px] font-medium text-[var(--ink)]/70 max-w-[200px]">
+                Points to Galago on your phone — same create-account flow.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -459,8 +473,8 @@ export default function HomePage() {
             <nav aria-label="Legal" className="flex flex-col items-start gap-2">
               <h2 className="text-white font-bold mb-1">Policies</h2>
               <Link href="/legal#privacy" className="hover:text-[var(--li)]">Privacy policy</Link>
-              <Link href="/legal#terms" className="hover:text-[var(--li)]">Terms &amp; conditions</Link>
-              <Link href="/legal#refunds" className="hover:text-[var(--li)]">Refunds &amp; cancellations</Link>
+              <Link href="/legal#terms" className="hover:text-[var(--li)]">Terms & conditions</Link>
+              <Link href="/legal#refunds" className="hover:text-[var(--li)]">Refunds & cancellations</Link>
             </nav>
           </div>
           <div className="border-t border-white/20 pt-5 flex flex-wrap justify-between gap-3">
