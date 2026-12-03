@@ -1,7 +1,7 @@
 /**
  * POST /api/orders/create
  * 1) hold_order RPC (wallet hold + order row)
- * 2) If offer.provider_code is an Owlet service id and OWLET_ENABLED → dispatch
+ * 2) Owlet dispatch when enabled
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -13,6 +13,8 @@ import {
   isOwletServiceCode,
   owletAddOrder,
 } from "@/lib/providers/owlet";
+import { apiError, logServerError, validateTargetLink } from "@/lib/security/http";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,26 +23,24 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) return apiError(401, "Unauthorized");
+
+    const rl = rateLimit(`order_create:${clientKey(req, user.id)}`, 30, 60_000);
+    if (!rl.ok) {
+      return apiError(429, "Too many requests", {
+        retry_after: rl.retryAfterSec,
+      });
     }
 
     const body = await req.json();
     const { offer_id, quantity, target_link, idempotency_key } = body;
 
     if (!offer_id || !quantity || quantity < 1) {
-      return NextResponse.json(
-        { error: "offer_id and quantity are required" },
-        { status: 400 }
-      );
+      return apiError(400, "offer_id and quantity are required");
     }
 
-    if (!target_link || !String(target_link).trim()) {
-      return NextResponse.json(
-        { error: "Target link is required" },
-        { status: 400 }
-      );
-    }
+    const linkCheck = validateTargetLink(target_link);
+    if (!linkCheck.ok) return apiError(400, linkCheck.error);
 
     const admin = createAdminClient();
     const key = idempotency_key || randomUUID();
@@ -48,30 +48,21 @@ export async function POST(req: NextRequest) {
       p_user_id: user.id,
       p_offer_id: offer_id,
       p_quantity: quantity,
-      p_target_link: target_link || null,
+      p_target_link: linkCheck.url,
       p_idempotency_key: key,
     });
     if (error) {
-      console.error("hold_order RPC:", error);
-      return NextResponse.json(
-        {
-          error: "Could not hold funds",
-          detail: error.message || error.code || "rpc_error",
-        },
-        { status: 500 }
-      );
+      logServerError("hold_order", error);
+      return apiError(500, "Could not hold funds");
     }
     const value = result as Record<string, unknown>;
     if (!value.ok) {
       const code = value.code;
-      if (code === "offer_not_found")
-        return NextResponse.json({ error: "Offer not found" }, { status: 404 });
+      if (code === "offer_not_found") return apiError(404, "Offer not found");
       if (code === "invalid_quantity") {
-        return NextResponse.json(
-          {
-            error: `Quantity must be between ${value.min_qty} and ${value.max_qty}`,
-          },
-          { status: 400 }
+        return apiError(
+          400,
+          `Quantity must be between ${value.min_qty} and ${value.max_qty}`
         );
       }
       if (code === "insufficient_balance") {
@@ -87,10 +78,7 @@ export async function POST(req: NextRequest) {
           { status: 402 }
         );
       }
-      return NextResponse.json(
-        { error: "Could not hold funds", code },
-        { status: 400 }
-      );
+      return apiError(400, "Could not hold funds");
     }
 
     const orderId = String(value.order_id || value.id || "");
@@ -104,11 +92,11 @@ export async function POST(req: NextRequest) {
         .single();
 
       const code = offer?.provider_code;
-      if (isOwletServiceCode(code) && target_link) {
+      if (isOwletServiceCode(code)) {
         try {
           const { orderId: owletOrderId } = await owletAddOrder({
             service: Number(code),
-            link: String(target_link),
+            link: linkCheck.url,
             quantity: Number(quantity),
           });
 
@@ -140,41 +128,31 @@ export async function POST(req: NextRequest) {
             provider_order_id: owletOrderId,
           };
         } catch (dispatchErr) {
-          const msg =
-            dispatchErr instanceof Error
-              ? dispatchErr.message
-              : String(dispatchErr);
-          console.error("Owlet dispatch failed:", msg);
+          logServerError("owlet_dispatch", dispatchErr);
           await admin.from("order_events").insert({
             order_id: orderId,
             status: "held",
-            note: `Provider dispatch failed (held for retry): ${msg.slice(0, 200)}`,
+            note: "Provider dispatch failed (held for retry)",
           });
-          provider = {
-            dispatched: false,
-            error: msg.slice(0, 300),
-          };
+          provider = { dispatched: false, error: "provider_dispatch_failed" };
         }
-      } else if (isOwletServiceCode(code) && !target_link) {
-        provider = {
-          dispatched: false,
-          error: "target_link required for provider dispatch",
-        };
       }
     }
 
     return NextResponse.json({
-      ...value,
-      provider,
+      ok: true,
+      order_id: value.order_id,
+      status: value.status,
+      amount_kobo: value.amount_kobo,
+      balance_after_kobo: value.balance_after_kobo,
+      provider: {
+        dispatched: provider.dispatched,
+        provider: provider.provider,
+        provider_order_id: provider.provider_order_id,
+      },
     });
   } catch (err) {
-    console.error(err);
-    return NextResponse.json(
-      {
-        error: "Internal server error",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 }
-    );
+    logServerError("orders_create", err);
+    return apiError(500, "Internal server error");
   }
 }

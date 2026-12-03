@@ -1,47 +1,30 @@
 /**
  * POST /api/crypto/create-invoice
  * Body: { amount_usd: number, pay_currency: string }
- * Legacy: amount_usdt (+ optional network TRC20|ERC20)
- * Min $10. Credits Naira after webhook (USD × USDT_NGN_RATE).
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { createClient as createServiceClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createNowPaymentsInvoice } from "@/lib/crypto/nowpayments";
-import {
-  findPayOption,
-  MIN_USD_DEPOSIT,
-} from "@/lib/crypto/currencies";
+import { findPayOption, MIN_USD_DEPOSIT } from "@/lib/crypto/currencies";
+import { apiError, logServerError } from "@/lib/security/http";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 function ngnRate(): number {
-  const r = Number(process.env.USDT_NGN_RATE || process.env.USD_NGN_RATE || "1600");
-  return r > 0 ? r : 1600;
-}
-
-function serviceDb() {
-  return createServiceClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  const r = Number(
+    process.env.USDT_NGN_RATE || process.env.USD_NGN_RATE || "1600"
   );
+  return r > 0 ? r : 1600;
 }
 
 export async function POST(req: NextRequest) {
   try {
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json(
-        { error: "Server missing SUPABASE_SERVICE_ROLE_KEY" },
-        { status: 500 }
-      );
+      return apiError(500, "Server misconfigured");
     }
     if (!process.env.NOWPAYMENTS_API_KEY) {
-      return NextResponse.json(
-        {
-          error:
-            "Server missing NOWPAYMENTS_API_KEY — add it in Vercel env and redeploy",
-        },
-        { status: 500 }
-      );
+      return apiError(500, "Server misconfigured");
     }
 
     const supabase = await createClient();
@@ -49,13 +32,17 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) return apiError(401, "Unauthorized");
+
+    const rl = rateLimit(`crypto_inv:${clientKey(req, user.id)}`, 10, 60_000);
+    if (!rl.ok) {
+      return apiError(429, "Too many requests", {
+        retry_after: rl.retryAfterSec,
+      });
     }
 
     const body = await req.json();
 
-    // Preferred: amount_usd. Legacy: amount_usdt / amount_ngn
     let amountUsd = Number(body.amount_usd);
     if (!amountUsd && body.amount_usdt) amountUsd = Number(body.amount_usdt);
     if (!amountUsd && body.amount_ngn) {
@@ -63,37 +50,32 @@ export async function POST(req: NextRequest) {
     }
 
     if (!amountUsd || Number.isNaN(amountUsd) || amountUsd < MIN_USD_DEPOSIT) {
-      return NextResponse.json(
-        { error: `Minimum deposit is $${MIN_USD_DEPOSIT} USD equivalent` },
-        { status: 400 }
+      return apiError(
+        400,
+        `Minimum deposit is $${MIN_USD_DEPOSIT} USD equivalent`
       );
+    }
+    if (amountUsd > 50_000) {
+      return apiError(400, "Amount exceeds maximum");
     }
 
     amountUsd = Math.round(amountUsd * 100) / 100;
 
-    // Resolve pay currency
     let payId = String(body.pay_currency || "").toLowerCase().trim();
     if (!payId && body.network) {
-      // Legacy USDT network selector
       payId = body.network === "ERC20" ? "usdterc20" : "usdttrc20";
     }
     if (!payId) payId = "usdttrc20";
 
     const option = findPayOption(payId);
-    if (!option) {
-      return NextResponse.json(
-        { error: "Unsupported pay currency" },
-        { status: 400 }
-      );
-    }
+    if (!option) return apiError(400, "Unsupported pay currency");
 
     const rate = ngnRate();
     const amountNgnKobo = Math.round(amountUsd * rate * 100);
 
-    const admin = serviceDb();
+    const admin = createAdminClient();
     const appUrl =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      "https://galago-swart.vercel.app";
+      process.env.NEXT_PUBLIC_APP_URL || "https://galago-swart.vercel.app";
 
     const { data: deposit, error: insertError } = await admin
       .from("crypto_deposits")
@@ -103,7 +85,7 @@ export async function POST(req: NextRequest) {
         network: option.network,
         currency: option.ticker,
         amount_ngn_kobo: amountNgnKobo,
-        amount_crypto: amountUsd, // USD face value until IPN fills actual coin amount
+        amount_crypto: amountUsd,
         status: "pending",
         metadata: {
           amount_usd: amountUsd,
@@ -116,14 +98,8 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (insertError || !deposit) {
-      console.error("crypto_deposits insert:", insertError);
-      return NextResponse.json(
-        {
-          error: "Failed to create deposit record",
-          detail: insertError?.message || insertError?.code || "unknown",
-        },
-        { status: 500 }
-      );
+      logServerError("crypto_deposit_insert", insertError);
+      return apiError(500, "Failed to create deposit record");
     }
 
     try {
@@ -148,7 +124,7 @@ export async function POST(req: NextRequest) {
             rate_ngn: rate,
             pay_currency: option.id,
             ticker: option.ticker,
-            invoice,
+            invoice_id: invoice.id,
           },
         })
         .eq("id", deposit.id);
@@ -163,26 +139,15 @@ export async function POST(req: NextRequest) {
         network: option.network,
       });
     } catch (invoiceErr) {
-      const msg =
-        invoiceErr instanceof Error ? invoiceErr.message : String(invoiceErr);
-      console.error("NOWPayments invoice:", msg);
+      logServerError("nowpayments_invoice", invoiceErr);
       await admin
         .from("crypto_deposits")
-        .update({ status: "failed", metadata: { error: msg } })
+        .update({ status: "failed" })
         .eq("id", deposit.id);
-      return NextResponse.json(
-        { error: "Failed to create invoice", detail: msg },
-        { status: 502 }
-      );
+      return apiError(502, "Failed to create invoice");
     }
   } catch (err) {
-    console.error(err);
-    return NextResponse.json(
-      {
-        error: "Internal server error",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 }
-    );
+    logServerError("crypto_create_invoice", err);
+    return apiError(500, "Internal server error");
   }
 }

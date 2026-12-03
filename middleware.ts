@@ -1,8 +1,5 @@
 /**
- * Galago Middleware
- * -----------------
- * Sync Supabase session cookies + protect /dashboard.
- * Must never throw: a thrown error becomes 500 MIDDLEWARE_INVOCATION_FAILED.
+ * Galago Middleware — session cookies + protect /dashboard (fail closed).
  */
 
 import { createServerClient } from "@supabase/ssr";
@@ -13,12 +10,23 @@ export async function middleware(request: NextRequest) {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const isDashboard = request.nextUrl.pathname.startsWith("/dashboard");
+  const isAuth =
+    request.nextUrl.pathname.startsWith("/auth/signin") ||
+    request.nextUrl.pathname.startsWith("/auth/signup");
 
-  // Missing env → pass through without auth (page/API can show a config error)
   if (!url || !anonKey) {
     console.error(
       "[middleware] Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY"
     );
+    // Fail closed for dashboard when auth cannot be verified
+    if (isDashboard) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/auth/signin";
+      redirectUrl.searchParams.set("next", request.nextUrl.pathname);
+      redirectUrl.searchParams.set("error", "config");
+      return NextResponse.redirect(redirectUrl);
+    }
     return supabaseResponse;
   }
 
@@ -44,25 +52,28 @@ export async function middleware(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (request.nextUrl.pathname.startsWith("/dashboard") && !user) {
+    if (isDashboard && !user) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/auth/signin";
       redirectUrl.searchParams.set("next", request.nextUrl.pathname);
       return NextResponse.redirect(redirectUrl);
     }
 
-    if (
-      (request.nextUrl.pathname.startsWith("/auth/signin") ||
-        request.nextUrl.pathname.startsWith("/auth/signup")) &&
-      user
-    ) {
+    if (isAuth && user) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/dashboard";
       return NextResponse.redirect(redirectUrl);
     }
   } catch (err) {
     console.error("[middleware] auth check failed:", err);
-    // Fail open so the user still reaches the page
+    // Fail closed for protected routes
+    if (isDashboard) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = "/auth/signin";
+      redirectUrl.searchParams.set("next", request.nextUrl.pathname);
+      redirectUrl.searchParams.set("error", "session");
+      return NextResponse.redirect(redirectUrl);
+    }
   }
 
   return supabaseResponse;

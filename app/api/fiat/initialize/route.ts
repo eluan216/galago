@@ -1,14 +1,15 @@
 /**
  * POST /api/fiat/initialize
- * ------------------------
- * Starts a Paystack payment so the user can fund their Naira wallet.
- * On success Paystack redirects to /api/fiat/callback which credits the wallet.
+ * Creates fiat_deposits row + Paystack authorization URL.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { initializePaystackTransaction } from "@/lib/paystack";
 import { randomUUID } from "crypto";
+import { apiError, logServerError } from "@/lib/security/http";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,29 +18,50 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) return apiError(401, "Unauthorized");
+
+    const rl = rateLimit(`fiat_init:${clientKey(req, user.id)}`, 10, 60_000);
+    if (!rl.ok) {
+      return apiError(429, "Too many requests", {
+        retry_after: rl.retryAfterSec,
+      });
     }
 
     const body = await req.json();
-    const { amount_ngn } = body;
+    const amount_ngn = Number(body.amount_ngn);
 
     if (!amount_ngn || amount_ngn < 100) {
-      return NextResponse.json(
-        { error: "Minimum deposit is ₦100" },
-        { status: 400 }
-      );
+      return apiError(400, "Minimum deposit is ₦100");
+    }
+    if (amount_ngn > 5_000_000) {
+      return apiError(400, "Amount exceeds maximum");
     }
 
     const amountKobo = Math.round(amount_ngn * 100);
-    // Unique reference so we can detect double-credits later
     const reference = `galago_${user.id.slice(0, 8)}_${randomUUID().slice(0, 12)}`;
+
+    const admin = createAdminClient();
+    const { error: depErr } = await admin.from("fiat_deposits").insert({
+      user_id: user.id,
+      provider: "paystack",
+      reference,
+      amount_kobo: amountKobo,
+      status: "pending",
+      metadata: { amount_ngn },
+    });
+    if (depErr) {
+      logServerError("fiat_initialize_insert", depErr);
+      return apiError(500, "Failed to initialize payment");
+    }
+
+    const appUrl =
+      process.env.NEXT_PUBLIC_APP_URL || "https://galago-swart.vercel.app";
 
     const init = await initializePaystackTransaction({
       email: user.email!,
       amount_kobo: amountKobo,
       reference,
-      callback_url: `${process.env.NEXT_PUBLIC_APP_URL}/api/fiat/callback`,
+      callback_url: `${appUrl}/api/fiat/callback`,
       metadata: {
         user_id: user.id,
         amount_kobo: amountKobo,
@@ -52,10 +74,7 @@ export async function POST(req: NextRequest) {
       reference: init.reference,
     });
   } catch (err) {
-    console.error(err);
-    return NextResponse.json(
-      { error: "Failed to initialize payment" },
-      { status: 500 }
-    );
+    logServerError("fiat_initialize", err);
+    return apiError(500, "Failed to initialize payment");
   }
 }

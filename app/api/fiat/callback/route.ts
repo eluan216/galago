@@ -1,21 +1,13 @@
 /**
- * GET /api/fiat/callback
- * ---------------------
- * Paystack redirects here after payment.
- * We verify the transaction, credit the wallet once (idempotent), and redirect the user.
+ * GET /api/fiat/callback — Paystack browser redirect after payment.
+ * Verifies transaction and credits once via fiat_deposits.
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyPaystackTransaction } from "@/lib/paystack";
-
-// Service-role client bypasses RLS so we can credit any user's wallet from the callback
-function getServiceClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-}
+import { creditFiatDeposit } from "@/lib/fiat/credit";
+import { logServerError } from "@/lib/security/http";
 
 export async function GET(req: NextRequest) {
   const reference =
@@ -45,32 +37,28 @@ export async function GET(req: NextRequest) {
         new URL("/dashboard/wallet?error=invalid_meta", req.url)
       );
     }
-    if (!Number.isInteger(amountKobo) || amountKobo <= 0 || tx.amount !== amountKobo) {
+    if (
+      !Number.isInteger(amountKobo) ||
+      amountKobo <= 0 ||
+      tx.amount !== amountKobo
+    ) {
       return NextResponse.redirect(
         new URL("/dashboard/wallet?error=amount_mismatch", req.url)
       );
     }
 
-    const supabase = getServiceClient();
-
-    const { data: result, error } = await supabase.rpc("credit_wallet", {
-      p_user_id: userId,
-      p_amount_kobo: amountKobo,
-      p_type: "fund_fiat",
-      p_reference_type: "fiat_deposit",
-      p_reference_id: null,
-      p_description: `Paystack ${reference}`,
-      p_metadata: { provider: "paystack", reference, paid_at: tx.paid_at },
+    const admin = createAdminClient();
+    const credited = await creditFiatDeposit(admin, {
+      reference,
+      userId,
+      amountKobo,
+      paidAt: tx.paid_at,
     });
-    if (error) {
-      console.error("Fiat credit RPC:", error);
+
+    if (!credited.ok) {
+      logServerError("fiat_callback_credit", credited.error);
       return NextResponse.redirect(
         new URL("/dashboard/wallet?error=credit_failed", req.url)
-      );
-    }
-    if (!(result as Record<string, unknown>).ok) {
-      return NextResponse.redirect(
-        new URL("/dashboard/wallet?error=no_wallet", req.url)
       );
     }
 
@@ -78,7 +66,7 @@ export async function GET(req: NextRequest) {
       new URL("/dashboard/wallet?deposit=success", req.url)
     );
   } catch (err) {
-    console.error("Paystack callback error:", err);
+    logServerError("fiat_callback", err);
     return NextResponse.redirect(
       new URL("/dashboard/wallet?error=verify_failed", req.url)
     );
