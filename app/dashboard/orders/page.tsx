@@ -57,39 +57,19 @@ export default function OrdersPage() {
     load();
   }, [load]);
 
-  async function complete(id: string) {
+  async function cancelOrder(id: string) {
+    if (!confirm(t("Cancel this order and return held funds?"))) return;
     setBusyId(id);
     setError(null);
     setMessage(null);
     try {
-      const res = await fetch(`/api/orders/${id}/complete`, { method: "POST" });
+      const res = await fetch(`/api/orders/${id}/cancel`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Complete failed");
-      } else {
-        setMessage(`Order ${id.slice(0, 8)}… settled (completed)`);
-        await load();
-      }
-    } catch {
-      setError("Network error");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function release(id: string) {
-    if (!confirm("Release hold and return funds to wallet?")) return;
-    setBusyId(id);
-    setError(null);
-    setMessage(null);
-    try {
-      const res = await fetch(`/api/orders/${id}/release`, { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Release failed");
+        setError(data.error || "Cancel failed");
       } else {
         setMessage(
-          `Hold released — ${formatNaira(data.released_kobo || 0)} returned`
+          `Cancelled — ${formatNaira(data.released_kobo || 0)} returned`
         );
         await load();
       }
@@ -108,7 +88,7 @@ export default function OrdersPage() {
       const res = await fetch(`/api/orders/${id}/sync`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || data.detail || "Sync failed");
+        setError(data.error || "Sync failed");
       } else {
         const action = data.action || "ok";
         const pStatus = data.provider?.status || "";
@@ -134,7 +114,7 @@ export default function OrdersPage() {
             {t("Orders")}
           </h1>
           <p className="text-white/65 text-[13px] mt-1">
-            {t("Hold → deliver (settle) or release")}
+            {t("Funds held until the provider confirms delivery")}
           </p>
         </div>
         <Link
@@ -225,25 +205,19 @@ export default function OrdersPage() {
                               onClick={() => syncProvider(o.id)}
                               className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-[var(--bl)] text-white disabled:opacity-50"
                             >
-                              {busyId === o.id ? "…" : "Sync"}
+                              {busyId === o.id ? "…" : t("Sync")}
                             </button>
                           )}
-                          <button
-                            type="button"
-                            disabled={busyId === o.id}
-                            onClick={() => complete(o.id)}
-                            className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-[var(--li)] text-[var(--ink)] border border-[var(--ink)] disabled:opacity-50"
-                          >
-                            {busyId === o.id ? "…" : t("Settle")}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === o.id}
-                            onClick={() => release(o.id)}
-                            className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full border border-[var(--ink)]/30 text-[var(--ink)] disabled:opacity-50"
-                          >
-                            {t("Release")}
-                          </button>
+                          {o.status === "held" && !o.provider_order_id && (
+                            <button
+                              type="button"
+                              disabled={busyId === o.id}
+                              onClick={() => cancelOrder(o.id)}
+                              className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full border border-[var(--ink)]/30 text-[var(--ink)] disabled:opacity-50"
+                            >
+                              {t("Cancel")}
+                            </button>
+                          )}
                         </div>
                       ) : (
                         <span className="text-[var(--mu)] text-[11px]">—</span>
@@ -258,10 +232,12 @@ export default function OrdersPage() {
       )}
 
       <p className="text-white/50 text-[11px] leading-relaxed">
-        <strong className="text-white/70">Sync</strong> polls the provider and
-        settles or releases automatically.{" "}
-        <strong className="text-white/70">Settle</strong> /{" "}
-        <strong className="text-white/70">Release</strong> are manual overrides.
+        <strong className="text-white/70">{t("Sync")}</strong>{" "}
+        {t(
+          "polls the provider and settles or releases automatically when delivery is confirmed."
+        )}{" "}
+        <strong className="text-white/70">{t("Cancel")}</strong>{" "}
+        {t("is only available before the order is sent to the provider.")}
       </p>
     </div>
   );
