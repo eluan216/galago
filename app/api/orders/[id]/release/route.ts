@@ -1,14 +1,17 @@
 /**
  * POST /api/orders/[id]/release
- * held | processing → failed + credit wallet (release hold).
+ * Admin / internal only. Users cannot self-refund a processing order.
+ * Use POST .../cancel for pre-dispatch cancel (held + no provider id).
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAdmin } from "@/lib/security/admin";
+import { apiError, logServerError } from "@/lib/security/http";
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -18,33 +21,36 @@ export async function POST(
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (
+      !requireAdmin({
+        userId: user?.id,
+        adminSecretHeader: req.headers.get("x-galago-admin-secret"),
+      })
+    ) {
+      return apiError(403, "Forbidden");
     }
 
     const admin = createAdminClient();
+    const { data: order } = await admin
+      .from("orders")
+      .select("id, user_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (!order) return apiError(404, "Order not found");
 
     const { data: result, error } = await admin.rpc("release_order", {
-      p_user_id: user.id,
+      p_user_id: order.user_id,
       p_order_id: id,
     });
     if (error) {
-      console.error("release_order RPC:", error);
-      return NextResponse.json({ error: "Failed to release" }, { status: 500 });
+      logServerError("release_order", error);
+      return apiError(500, "Failed to release");
     }
     const value = result as Record<string, unknown>;
-    if (!value.ok) {
-      return NextResponse.json({ error: "Order not found" }, { status: 404 });
-    }
+    if (!value.ok) return apiError(404, "Order not found");
     return NextResponse.json(value);
   } catch (err) {
-    console.error(err);
-    return NextResponse.json(
-      {
-        error: "Failed to release",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 }
-    );
+    logServerError("release_order", err);
+    return apiError(500, "Failed to release");
   }
 }

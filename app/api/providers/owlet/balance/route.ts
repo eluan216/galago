@@ -1,30 +1,35 @@
-/** GET /api/providers/owlet/balance — Owlet wallet (auth required). */
+/** GET /api/providers/owlet/balance — admin only (operator wallet). */
 
-import { NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isOwletEnabled, owletBalance } from "@/lib/providers/owlet";
+import { requireAdmin } from "@/lib/security/admin";
+import { apiError, logServerError } from "@/lib/security/http";
+import { NextResponse } from "next/server";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    if (
+      !requireAdmin({
+        userId: user?.id,
+        adminSecretHeader: req.headers.get("x-galago-admin-secret"),
+      })
+    ) {
+      return apiError(403, "Forbidden");
     }
+
     if (!isOwletEnabled()) {
-      return NextResponse.json({ error: "Owlet not enabled" }, { status: 503 });
+      return apiError(503, "Owlet not enabled");
     }
     const bal = await owletBalance();
     return NextResponse.json(bal);
   } catch (err) {
-    return NextResponse.json(
-      {
-        error: "Balance check failed",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 502 }
-    );
+    logServerError("owlet_balance", err);
+    return apiError(502, "Balance check failed");
   }
 }

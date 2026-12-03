@@ -1,25 +1,27 @@
 /**
  * POST /api/wallet/demo-credit
- * Credits ₦5,000 for testing the order loop when real payments are not used.
- * Only works when DEMO_CREDIT_ENABLED=true in Vercel env.
+ * Test-only ₦5,000 credit. Hard-blocked in production.
  */
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { apiError, logServerError } from "@/lib/security/http";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
-const DEMO_KOBO = 500_000; // ₦5,000
+const DEMO_KOBO = 500_000;
 
-export async function POST() {
+function isProduction() {
+  return (
+    process.env.VERCEL_ENV === "production" ||
+    process.env.NODE_ENV === "production"
+  );
+}
+
+export async function POST(req: NextRequest) {
   try {
-    if (process.env.DEMO_CREDIT_ENABLED !== "true") {
-      return NextResponse.json(
-        {
-          error:
-            "Demo credit is off. Set DEMO_CREDIT_ENABLED=true in Vercel, or fund with Paystack/USDT.",
-        },
-        { status: 403 }
-      );
+    if (isProduction() || process.env.DEMO_CREDIT_ENABLED !== "true") {
+      return apiError(403, "Demo credit is disabled");
     }
 
     const supabase = await createClient();
@@ -27,8 +29,13 @@ export async function POST() {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!user) return apiError(401, "Unauthorized");
+
+    const rl = rateLimit(`demo:${clientKey(req, user.id)}`, 3, 60 * 60_000);
+    if (!rl.ok) {
+      return apiError(429, "Too many requests", {
+        retry_after: rl.retryAfterSec,
+      });
     }
 
     const admin = createAdminClient();
@@ -42,28 +49,17 @@ export async function POST() {
       p_metadata: { one_time: true },
     });
     if (error) {
-      console.error("demo credit RPC:", error);
-      return NextResponse.json({ error: "Demo credit failed" }, { status: 500 });
+      logServerError("demo_credit", error);
+      return apiError(500, "Demo credit failed");
     }
     const value = result as Record<string, unknown>;
     if (value.already_processed) {
-      return NextResponse.json(
-        { error: "Demo credit has already been claimed for this account" },
-        { status: 409 }
-      );
+      return apiError(409, "Demo credit has already been claimed for this account");
     }
-    if (!value.ok) {
-      return NextResponse.json({ error: "Demo credit failed" }, { status: 500 });
-    }
+    if (!value.ok) return apiError(500, "Demo credit failed");
     return NextResponse.json(value);
   } catch (err) {
-    console.error(err);
-    return NextResponse.json(
-      {
-        error: "Demo credit failed",
-        detail: err instanceof Error ? err.message : String(err),
-      },
-      { status: 500 }
-    );
+    logServerError("demo_credit", err);
+    return apiError(500, "Demo credit failed");
   }
 }
