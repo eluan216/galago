@@ -36,6 +36,7 @@ const ACTION_LABELS: Record<string, string> = {
   plays: "Plays",
   streams: "Streams",
   comments: "Comments",
+  comment_likes: "Comment likes",
   shares: "Shares",
   reposts: "Reposts",
   saves: "Saves",
@@ -43,6 +44,10 @@ const ACTION_LABELS: Record<string, string> = {
   traffic: "Traffic",
   reactions: "Reactions",
   impressions: "Impressions",
+  downloads: "Downloads",
+  watch_hours: "Watch hours",
+  listeners: "Listeners",
+  clicks: "Clicks",
 };
 
 function formatNaira(kobo: number) {
@@ -64,6 +69,8 @@ function formatUnitNaira(kobo: number) {
 
 const inputClass =
   "w-full bg-[var(--of)] border-2 border-[var(--ink)]/15 rounded-xl px-3.5 py-2.5 text-[14px] text-[var(--ink)] focus:outline-none focus:border-[var(--bl)] transition";
+
+const FORCE_SYNC_KEY = "galago_catalog_force_v2";
 
 export default function NewOrderPage() {
   const locale = useDashboardLanguage();
@@ -143,7 +150,15 @@ export default function NewOrderPage() {
     let cancelled = false;
     async function refreshCatalogue() {
       try {
-        const res = await fetch("/api/catalog/sync", { method: "POST" });
+        const alreadyForced =
+          typeof window !== "undefined" &&
+          window.sessionStorage.getItem(FORCE_SYNC_KEY) === "1";
+        const force = !alreadyForced;
+        const res = await fetch("/api/catalog/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ force }),
+        });
         const data = await res.json();
         if (cancelled) return;
         if (!res.ok) {
@@ -153,12 +168,15 @@ export default function NewOrderPage() {
           );
           return;
         }
+        if (force && typeof window !== "undefined") {
+          window.sessionStorage.setItem(FORCE_SYNC_KEY, "1");
+        }
         if (!data.skipped && data.offers) {
           await loadCatalogue();
           if (cancelled) return;
           setNotice(
-            `${t("Catalogue updated")} · ${data.offers.toLocaleString()} ${t(
-              "services"
+            `${t("Catalogue updated")} · ${Number(data.services || 0).toLocaleString()} groups · ${data.offers.toLocaleString()} ${t(
+              "options"
             )}`
           );
         }
@@ -188,7 +206,9 @@ export default function NewOrderPage() {
     return [...set.entries()]
       .map(([id, count]) => ({
         id,
-        label: ACTION_LABELS[id] || id.charAt(0).toUpperCase() + id.slice(1),
+        label:
+          ACTION_LABELS[id] ||
+          id.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
         count,
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
@@ -200,6 +220,16 @@ export default function NewOrderPage() {
       (s) => (s.action || "engagement").toLowerCase() === action
     );
   }, [platform, action, servicesForPlatform]);
+
+  // Auto-pick the only service for an action so users land on options faster
+  useEffect(() => {
+    if (servicesForStep.length === 1 && serviceId !== servicesForStep[0]!.id) {
+      const only = servicesForStep[0]!;
+      setServiceId(only.id);
+      void loadOffers(only.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [servicesForStep, serviceId]);
 
   const filteredOffers = useMemo(() => {
     const q = offerQuery.trim().toLowerCase();
@@ -220,7 +250,7 @@ export default function NewOrderPage() {
       .eq("service_id", nextServiceId)
       .eq("is_active", true)
       .order("rate_kobo")
-      .limit(200);
+      .limit(500);
     setOffers((data as Offer[]) || []);
     setLoadingOffers(false);
   }
@@ -272,7 +302,18 @@ export default function NewOrderPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || "Failed to place order");
+        if (data.code === "insufficient_balance" || res.status === 402) {
+          setError(
+            data.error ||
+              t("Insufficient balance. Fund your wallet first.")
+          );
+        } else {
+          setError(
+            data.error ||
+              (data.detail ? `${data.error || "Failed"}: ${data.detail}` : null) ||
+              "Failed to place order"
+          );
+        }
         setLoading(false);
         return;
       }
@@ -299,6 +340,10 @@ export default function NewOrderPage() {
         <p className="text-white/65 text-[13px] mt-1">
           {t("Social engagements")} · {t("Balance")}{" "}
           {balance === null ? "…" : formatNaira(balance)}
+          {" · "}
+          <Link href="/dashboard/wallet" className="text-[var(--li)] hover:underline">
+            {t("Fund wallet")}
+          </Link>
         </p>
       </div>
 
@@ -307,12 +352,20 @@ export default function NewOrderPage() {
         className="bg-white text-[var(--ink)] rounded-[22px] p-5 sm:p-6 space-y-4 shadow-[0_10px_30px_rgba(10,5,90,0.15)]"
       >
         {error && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[13px]">
-            {error}
+          <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[13px] space-y-1">
+            <p className="m-0">{error}</p>
+            {(error.toLowerCase().includes("balance") ||
+              error.toLowerCase().includes("fund")) && (
+              <Link
+                href="/dashboard/wallet"
+                className="inline-block font-bold text-[var(--bl)] hover:underline"
+              >
+                {t("Open wallet →")}
+              </Link>
+            )}
           </div>
         )}
 
-        {/* Step 1 — Platform */}
         <div>
           <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
             1 · {t("Platform")}
@@ -332,7 +385,6 @@ export default function NewOrderPage() {
           </select>
         </div>
 
-        {/* Step 2 — Action */}
         {platform && (
           <div>
             <label className="block text-[12px] font-semibold text-[var(--mu)] mb-2">
@@ -340,7 +392,7 @@ export default function NewOrderPage() {
             </label>
             {actionsForPlatform.length === 0 ? (
               <p className="text-[13px] text-[var(--mu)]">
-                {t("No services for this platform yet.")}
+                {t("No services for this platform yet. Wait for catalogue sync or try another platform.")}
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
@@ -373,16 +425,13 @@ export default function NewOrderPage() {
           </div>
         )}
 
-        {/* Step 3 — Service category */}
-        {platform && action && (
+        {platform && action && servicesForStep.length > 1 && (
           <div>
             <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
               3 · {t("Service")}
-              {servicesForStep.length > 0 && (
-                <span className="ml-1.5 font-normal text-[var(--mu)]/70">
-                  ({servicesForStep.length})
-                </span>
-              )}
+              <span className="ml-1.5 font-normal text-[var(--mu)]/70">
+                ({servicesForStep.length})
+              </span>
             </label>
             <select
               value={serviceId}
@@ -404,15 +453,14 @@ export default function NewOrderPage() {
           </div>
         )}
 
-        {/* Step 4 — Offer search + select */}
         {serviceId && (
           <div className="space-y-2">
             <label className="block text-[12px] font-semibold text-[var(--mu)]">
-              4 · {t("Option")}
+              {servicesForStep.length > 1 ? "4" : "3"} · {t("Option")}
               {offers.length > 0 && (
                 <span className="ml-1.5 font-normal text-[var(--mu)]/70">
                   ({offers.length}
-                  {offers.length >= 200 ? "+" : ""})
+                  {offers.length >= 500 ? "+" : ""})
                 </span>
               )}
             </label>
