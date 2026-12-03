@@ -179,7 +179,25 @@ export default function SignUpPage() {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-white/70">
+          <p className="mt-5 text-center text-[11px] leading-relaxed text-white/55">
+            By creating an account you agree to Galago&apos;s{" "}
+            <Link
+              href="/legal#terms"
+              className="text-white/85 underline underline-offset-2 hover:text-[var(--li)]"
+            >
+              Terms &amp; conditions
+            </Link>{" "}
+            and{" "}
+            <Link
+              href="/legal#privacy"
+              className="text-white/85 underline underline-offset-2 hover:text-[var(--li)]"
+            >
+              Privacy policy
+            </Link>
+            .
+          </p>
+
+          <p className="mt-5 text-center text-sm text-white/70">
             Already have an account?{" "}
             <Link
               href="/auth/signin"
