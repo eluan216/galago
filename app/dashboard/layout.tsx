@@ -5,6 +5,7 @@ import { GalagoMark } from "@/components/logo";
 import { DashboardLanguageProvider } from "@/components/DashboardLanguageProvider";
 import { DashboardMenu } from "@/components/DashboardMenu";
 import { DashboardMobileNav } from "@/components/DashboardMobileNav";
+import { DashboardAtmosphere } from "@/components/DashboardAtmosphere";
 import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
 
@@ -47,6 +48,8 @@ export default async function DashboardLayout({
   return (
     <DashboardLanguageProvider locale={locale}>
       <div className="dash-shell min-h-screen flex flex-col text-white">
+        <DashboardAtmosphere />
+
         <header className="sticky top-0 z-50 px-4 sm:px-6 py-3">
           <div className="max-w-[1080px] mx-auto flex items-center gap-3">
             <Link
