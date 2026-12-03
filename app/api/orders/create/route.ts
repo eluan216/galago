@@ -35,6 +35,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!target_link || !String(target_link).trim()) {
+      return NextResponse.json(
+        { error: "Target link is required" },
+        { status: 400 }
+      );
+    }
+
     const admin = createAdminClient();
     const key = idempotency_key || randomUUID();
     const { data: result, error } = await admin.rpc("hold_order", {
@@ -47,7 +54,10 @@ export async function POST(req: NextRequest) {
     if (error) {
       console.error("hold_order RPC:", error);
       return NextResponse.json(
-        { error: "Could not hold funds" },
+        {
+          error: "Could not hold funds",
+          detail: error.message || error.code || "rpc_error",
+        },
         { status: 500 }
       );
     }
@@ -65,22 +75,27 @@ export async function POST(req: NextRequest) {
         );
       }
       if (code === "insufficient_balance") {
+        const need = Number(value.need_kobo) || 0;
+        const bal = Number(value.balance_kobo) || 0;
         return NextResponse.json(
           {
-            error: "Insufficient balance. Fund your wallet first.",
+            error: `Insufficient balance. Need ₦${(need / 100).toLocaleString()} · you have ₦${(bal / 100).toLocaleString()}. Fund your wallet first.`,
             need_kobo: value.need_kobo,
             balance_kobo: value.balance_kobo,
+            code: "insufficient_balance",
           },
           { status: 402 }
         );
       }
-      return NextResponse.json({ error: "Could not hold funds" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Could not hold funds", code },
+        { status: 400 }
+      );
     }
 
     const orderId = String(value.order_id || value.id || "");
     let provider: Record<string, unknown> = { dispatched: false };
 
-    // Dispatch to Owlet when enabled and offer is mapped
     if (orderId && isOwletEnabled()) {
       const { data: offer } = await admin
         .from("offers")
