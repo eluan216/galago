@@ -2,6 +2,13 @@ import Link from "next/link";
 import { GalagoMark, GalagoWordmark } from "@/components/logo";
 import { HoldDemo } from "@/components/HoldDemo";
 import { GalagoChat } from "@/components/GalagoChat";
+import { SignupQRCode } from "@/components/SignupQRCode";
+
+const signupUrl = new URL(
+  "/auth/signup",
+  process.env.NEXT_PUBLIC_APP_URL ||
+    "https://galago-eluanatein-ogumas-projects.vercel.app"
+).toString();
 
 /**
  * Galago landing v3
@@ -68,13 +75,21 @@ export default function HomePage() {
             place an order, and track its status from your dashboard.
           </p>
 
-          <div className="relative z-[3] flex flex-wrap gap-3.5 pb-28">
-            <Link href="/auth/signup" className="btn-galago">
-              Get started
-            </Link>
-            <a href="#services" className="btn-galago btn-galago-outline">
-              Explore services
-            </a>
+          <div className="relative z-[3] flex flex-wrap items-center gap-3.5 pb-28">
+            <div className="flex flex-wrap gap-3.5">
+              <Link href="/auth/signup" className="btn-galago">
+                Get started
+              </Link>
+              <a href="#services" className="btn-galago btn-galago-outline">
+                Explore services
+              </a>
+            </div>
+            <div className="flex items-center gap-3 rounded-2xl bg-white p-2.5 pr-4 text-[var(--ink)] shadow-[0_8px_24px_rgba(10,5,90,0.3)]">
+              <SignupQRCode value={signupUrl} size={160} />
+              <p className="m-0 max-w-[90px] text-sm font-bold leading-tight">
+                Scan to sign up
+              </p>
+            </div>
           </div>
         </div>
 
