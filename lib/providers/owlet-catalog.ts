@@ -4,6 +4,9 @@
  * Owlet quotes `rate` in USD per 1,000 units. Galago sells per unit in kobo at
  * Owlet's rate + 10%, rounded UP at 4 decimals so no rounding step can ever
  * price a service below Owlet's cost + markup.
+ *
+ * Services are grouped by platform + action (followers, views, likes…),
+ * derived from the Owlet service *name* — not the platform category alone.
  */
 
 export const OWLET_MARKUP = 1.1;
@@ -53,26 +56,48 @@ const PLATFORM_ALIASES: Record<string, string> = {
 };
 
 const ACTIONS: Array<[string, string]> = [
+  ["comment like", "comment_likes"],
   ["followers", "followers"],
+  ["follower", "followers"],
   ["subscribers", "subscribers"],
+  ["subscriber", "subscribers"],
   ["members", "members"],
+  ["member", "members"],
   ["likes", "likes"],
+  ["like", "likes"],
   ["views", "views"],
+  ["view", "views"],
   ["plays", "plays"],
+  ["play", "plays"],
   ["streams", "streams"],
+  ["stream", "streams"],
   ["comments", "comments"],
+  ["comment", "comments"],
   ["shares", "shares"],
+  ["share", "shares"],
   ["reposts", "reposts"],
+  ["repost", "reposts"],
   ["retweets", "reposts"],
+  ["retweet", "reposts"],
   ["saves", "saves"],
+  ["save", "saves"],
   ["votes", "votes"],
+  ["vote", "votes"],
   ["traffic", "traffic"],
   ["reactions", "reactions"],
+  ["reaction", "reactions"],
   ["impressions", "impressions"],
+  ["impression", "impressions"],
+  ["downloads", "downloads"],
+  ["download", "downloads"],
+  ["watch hour", "watch_hours"],
+  ["listeners", "listeners"],
+  ["listener", "listeners"],
+  ["clicks", "clicks"],
+  ["click", "clicks"],
 ];
 
-/** What a unit actually buys, labelled the way Owlet describes the service, so
- *  buyers know they are paying for followers, comments, views, etc. */
+/** What a unit actually buys, labelled the way Owlet describes the service. */
 const SERVICE_KINDS: Array<[string, string, string]> = [
   ["comment like", "💬", "Comment likes"],
   ["comment", "💬", "Comments"],
@@ -148,16 +173,13 @@ function stripOwletName(
     .trim();
 }
 
-/** Turn an Owlet service name into a short "what you get" label, e.g.
- *  "TikTok Comments [Default]" → "💬 Comments". */
+/** Turn an Owlet service name into a short "what you get" label. */
 export function offerLabel(
   owletName: string,
   platformName: string,
   typeLabel: string
 ) {
   const cleaned = stripOwletName(owletName, platformName, typeLabel);
-  // Owlet names are "what | targeting | speed"; the head is the deliverable,
-  // so prefer it over the whole marketing string when nothing matched.
   const head = stripOwletName(
     owletName.split(/[|·]/)[0],
     platformName,
@@ -245,6 +267,40 @@ export function actionFor(text: string) {
   return "engagement";
 }
 
+/** Prefer the deliverable in the Owlet *name*; fall back to category. */
+function resolveActionAndLabel(
+  owletName: string,
+  platformName: string,
+  typeLabel: string,
+  category: string
+) {
+  const cleaned = stripOwletName(owletName, platformName, typeLabel);
+  const head = stripOwletName(
+    owletName.split(/[|·]/)[0],
+    platformName,
+    typeLabel
+  );
+  const kind =
+    serviceKind(head) ?? serviceKind(cleaned) ?? serviceKind(owletName);
+
+  const action =
+    actionFor(head) !== "engagement"
+      ? actionFor(head)
+      : actionFor(cleaned) !== "engagement"
+        ? actionFor(cleaned)
+        : actionFor(owletName) !== "engagement"
+          ? actionFor(owletName)
+          : kind
+            ? actionFor(kind.label)
+            : actionFor(category);
+
+  const serviceName = kind?.label ?? (action !== "engagement"
+    ? action.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+    : "Engagement");
+
+  return { action, serviceName };
+}
+
 /** Owlet USD per 1,000 → Galago kobo per unit, at cost + markup, rounded up. */
 export function koboPerUnit(rateUsdPer1000: number, ngnPerUsd: number) {
   const perUnit = (rateUsdPer1000 / 1000) * ngnPerUsd * OWLET_MARKUP * 100;
@@ -266,10 +322,7 @@ export function buildCatalogPlan(
   const serviceMap = new Map<string, CatalogServiceRow>();
   const candidates: Array<{
     row: Omit<CatalogOfferRow, "name">;
-    owletName: string;
     label: string;
-    serviceName: string;
-    typeLabel: string;
   }> = [];
 
   for (const s of raw) {
@@ -283,7 +336,7 @@ export function buildCatalogPlan(
     if (min < 1 || max < min) continue;
 
     const category = (s.category || s.name || "Other").trim();
-    const platformName = platformNameFor(category);
+    const platformName = platformNameFor(`${category} ${s.name || ""}`);
     const platformId = platformIdFor(platformName);
     if (!platformMap.has(platformId)) {
       platformMap.set(platformId, {
@@ -294,13 +347,22 @@ export function buildCatalogPlan(
       });
     }
 
-    const serviceKey = `${platformId}|${category}`;
+    const owletName = s.name || category;
+    const { action, serviceName } = resolveActionAndLabel(
+      owletName,
+      platformName,
+      typeLabel,
+      category
+    );
+
+    // One service row per platform + action (Instagram → Followers, Views…)
+    const serviceKey = `${platformId}|${serviceName}`;
     if (!serviceMap.has(serviceKey)) {
       serviceMap.set(serviceKey, {
         platform_id: platformId,
-        name: category,
-        action: actionFor(category),
-        category,
+        name: serviceName,
+        action,
+        category: serviceName,
         is_active: true,
       });
     }
@@ -309,10 +371,7 @@ export function buildCatalogPlan(
     if (rateKobo <= 0) continue;
 
     candidates.push({
-      owletName: s.name || category,
-      label: offerLabel(s.name || category, platformName, typeLabel),
-      serviceName: category,
-      typeLabel,
+      label: offerLabel(owletName, platformName, typeLabel),
       row: {
         provider_code: String(s.service),
         rate_kobo: rateKobo,
@@ -325,18 +384,16 @@ export function buildCatalogPlan(
           provider: "owlet",
           owlet_service: s.service,
           owlet_type: typeLabel,
-          owlet_name: s.name || category,
+          owlet_name: owletName,
           owlet_rate_usd_per_1000: rate,
           ngn_per_usd: ngnPerUsd,
           markup: OWLET_MARKUP,
+          action,
         },
       },
     });
   }
 
-  // Several Owlet services deliver the same thing (e.g. many "Followers"
-  // packages), so disambiguate repeated labels with the Owlet id — otherwise
-  // the picker shows identical rows.
   const labelCounts = new Map<string, number>();
   for (const c of candidates) {
     labelCounts.set(c.label, (labelCounts.get(c.label) ?? 0) + 1);
@@ -350,7 +407,9 @@ export function buildCatalogPlan(
         : c.label,
   }));
 
-  offers.sort((a, b) => a.rate_kobo - b.rate_kobo || a.name.localeCompare(b.name));
+  offers.sort(
+    (a, b) => a.rate_kobo - b.rate_kobo || a.name.localeCompare(b.name)
+  );
 
   return {
     platforms: [...platformMap.values()].sort((a, b) =>
