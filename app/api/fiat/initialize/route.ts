@@ -54,8 +54,7 @@ export async function POST(req: NextRequest) {
       return apiError(500, "Failed to initialize payment");
     }
 
-    const appUrl =
-      process.env.NEXT_PUBLIC_APP_URL || "https://galago-swart.vercel.app";
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://galagong.com";
 
     const init = await initializePaystackTransaction({
       email: user.email!,
