@@ -11,10 +11,7 @@ function appOrigin() {
   if (typeof window !== "undefined" && window.location.hostname !== "localhost") {
     return window.location.origin;
   }
-  return (
-    process.env.NEXT_PUBLIC_APP_URL ||
-    "https://galago-eluanatein-ogumas-projects.vercel.app"
-  );
+  return process.env.NEXT_PUBLIC_APP_URL || "https://galagong.com";
 }
 
 export default function SignUpPage() {
@@ -180,12 +177,12 @@ export default function SignUpPage() {
           </form>
 
           <p className="mt-5 text-center text-[11px] leading-relaxed text-white/55">
-            By creating an account you agree to Galago&apos;s{" "}
+            By creating an account you agree to Galago's{" "}
             <Link
               href="/legal#terms"
               className="text-white/85 underline underline-offset-2 hover:text-[var(--li)]"
             >
-              Terms &amp; conditions
+              Terms & conditions
             </Link>{" "}
             and{" "}
             <Link
