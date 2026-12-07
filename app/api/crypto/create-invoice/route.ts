@@ -74,8 +74,7 @@ export async function POST(req: NextRequest) {
     const amountNgnKobo = Math.round(amountUsd * rate * 100);
 
     const admin = createAdminClient();
-    const appUrl =
-      process.env.NEXT_PUBLIC_APP_URL || "https://galago-swart.vercel.app";
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://galagong.com";
 
     const { data: deposit, error: insertError } = await admin
       .from("crypto_deposits")
