@@ -55,6 +55,13 @@ const PLATFORM_ALIASES: Record<string, string> = {
   traffic: "Website & SEO",
 };
 
+/** Stable platform ids — never derive from display name alone when aliases collide
+ *  (e.g. "Twitter" → twitter vs "X (Twitter)" → x-twitter). */
+const PLATFORM_IDS: Record<string, string> = {
+  "X (Twitter)": "x-twitter",
+  "Website & SEO": "website-seo",
+};
+
 const ACTIONS: Array<[string, string]> = [
   ["comment like", "comment_likes"],
   ["followers", "followers"],
@@ -97,7 +104,6 @@ const ACTIONS: Array<[string, string]> = [
   ["click", "clicks"],
 ];
 
-/** What a unit actually buys, labelled the way Owlet describes the service. */
 const SERVICE_KINDS: Array<[string, string, string]> = [
   ["comment like", "💬", "Comment likes"],
   ["comment", "💬", "Comments"],
@@ -152,7 +158,6 @@ function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Drops the type label and the platform word so only the "what" is left. */
 function stripOwletName(
   owletName: string,
   platformName: string,
@@ -173,7 +178,6 @@ function stripOwletName(
     .trim();
 }
 
-/** Turn an Owlet service name into a short "what you get" label. */
 export function offerLabel(
   owletName: string,
   platformName: string,
@@ -228,7 +232,6 @@ export type CatalogOfferRow = {
   quality_tier: string;
   is_active: boolean;
   metadata: Record<string, unknown>;
-  /** platform_id|service name, resolved to a real service id after upsert. */
   service_key: string;
 };
 
@@ -251,6 +254,7 @@ export function platformNameFor(category: string): string {
 }
 
 export function platformIdFor(name: string) {
+  if (PLATFORM_IDS[name]) return PLATFORM_IDS[name]!;
   return (
     name
       .toLowerCase()
@@ -267,7 +271,6 @@ export function actionFor(text: string) {
   return "engagement";
 }
 
-/** Prefer the deliverable in the Owlet *name*; fall back to category. */
 function resolveActionAndLabel(
   owletName: string,
   platformName: string,
@@ -301,7 +304,6 @@ function resolveActionAndLabel(
   return { action, serviceName };
 }
 
-/** Owlet USD per 1,000 → Galago kobo per unit, at cost + markup, rounded up. */
 export function koboPerUnit(rateUsdPer1000: number, ngnPerUsd: number) {
   const perUnit = (rateUsdPer1000 / 1000) * ngnPerUsd * OWLET_MARKUP * 100;
   if (!Number.isFinite(perUnit) || perUnit <= 0) return 0;
@@ -355,7 +357,6 @@ export function buildCatalogPlan(
       category
     );
 
-    // One service row per platform + action (Instagram → Followers, Views…)
     const serviceKey = `${platformId}|${serviceName}`;
     if (!serviceMap.has(serviceKey)) {
       serviceMap.set(serviceKey, {
