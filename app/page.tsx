@@ -6,8 +6,7 @@ import { SignupQRCode } from "@/components/SignupQRCode";
 
 const signupUrl = new URL(
   "/auth/signup",
-  process.env.NEXT_PUBLIC_APP_URL ||
-    "https://galago-eluanatein-ogumas-projects.vercel.app"
+  process.env.NEXT_PUBLIC_APP_URL || "https://galagong.com"
 ).toString();
 
 /**
@@ -433,56 +432,43 @@ export default function HomePage() {
                 style={{ outline: "3px dashed var(--ink)", outlineOffset: "6px" }}
               >
                 <div className="rounded-[20px] bg-white p-3">
-                  <SignupQRCode value={signupUrl} size={168} />
+                  <SignupQRCode url={signupUrl} size={168} className="block" />
                 </div>
               </div>
-              <p className="m-0 text-center text-[13px] font-extrabold uppercase tracking-[0.08em]">
+              <p className="m-0 text-center text-[12px] font-extrabold uppercase tracking-[0.12em] text-[var(--ink)]/80">
                 Scan to open signup
               </p>
-              <p className="m-0 text-center text-[12px] font-medium text-[var(--ink)]/70 max-w-[200px]">
-                Points to Galago on your phone — same create-account flow.
+              <p className="m-0 text-center text-[11px] text-[var(--ink)]/60 max-w-[200px]">
+                Points to Galago on this device or another.
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      <footer className="bg-[var(--ink)] text-[#bfbbe8] py-8 text-sm">
-        <div className="max-w-[1180px] mx-auto px-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 pb-8">
-            <div className="col-span-2 md:col-span-1">
-              <p className="text-white font-black uppercase tracking-wide mb-2">
-                Galago
-              </p>
-              <p className="m-0 max-w-[220px]">
-                Digital services, one wallet.
-              </p>
-            </div>
-            <nav aria-label="Explore" className="flex flex-col items-start gap-2">
-              <h2 className="text-white font-bold mb-1">Explore</h2>
-              <a href="#services" className="hover:text-[var(--li)]">Services</a>
-              <a href="#how" className="hover:text-[var(--li)]">How it works</a>
-              <a href="#faq" className="hover:text-[var(--li)]">FAQs</a>
-            </nav>
-            <nav aria-label="Account" className="flex flex-col items-start gap-2">
-              <h2 className="text-white font-bold mb-1">Account</h2>
-              <Link href="/auth/signin" className="hover:text-[var(--li)]">Sign in</Link>
-              <Link href="/auth/signup" className="hover:text-[var(--li)]">Create account</Link>
-              <a href="mailto:ogumaeluan@gmail.com" className="hover:text-[var(--li)]">Contact support</a>
-            </nav>
-            <nav aria-label="Legal" className="flex flex-col items-start gap-2">
-              <h2 className="text-white font-bold mb-1">Policies</h2>
-              <Link href="/legal#privacy" className="hover:text-[var(--li)]">Privacy policy</Link>
-              <Link href="/legal#terms" className="hover:text-[var(--li)]">Terms & conditions</Link>
-              <Link href="/legal#refunds" className="hover:text-[var(--li)]">Refunds & cancellations</Link>
-            </nav>
+      <footer className="bg-[var(--ink)] text-white/70 py-10 text-center text-sm">
+        <div className="max-w-[1180px] mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <GalagoMark className="w-8 h-8" />
+            <span className="font-bold text-white">Galago</span>
           </div>
-          <div className="border-t border-white/20 pt-5 flex flex-wrap justify-between gap-3">
-            <span>© {new Date().getFullYear()} Galago</span>
-            <span>Operating in Nigeria</span>
+          <div className="flex gap-5 text-[12px]">
+            <Link href="/legal#terms" className="hover:text-[var(--li)]">
+              Terms
+            </Link>
+            <Link href="/legal#privacy" className="hover:text-[var(--li)]">
+              Privacy
+            </Link>
+            <Link href="/auth/signin" className="hover:text-[var(--li)]">
+              Sign in
+            </Link>
           </div>
+          <p className="m-0 text-[11px] text-white/45">
+            © {new Date().getFullYear()} Galago · galagong.com
+          </p>
         </div>
       </footer>
+
       <GalagoChat />
     </main>
   );
