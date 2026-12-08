@@ -55,19 +55,19 @@ export const metadata: Metadata = {
       "One wallet for Nigerian bill payments, airtime, social engagements, and crypto funding. Grow while you sleep.",
     images: [
       {
-        url: "/og.png",
-        width: 1200,
-        height: 630,
-        alt: "Galago — Digital services, one wallet",
+        url: "/icon.svg",
+        width: 512,
+        height: 512,
+        alt: "Galago",
       },
     ],
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: "Galago — Digital services, one wallet",
     description:
       "Nigerian digital services wallet: Naira + USDT, bills, airtime, social orders.",
-    images: ["/og.png"],
+    images: ["/icon.svg"],
   },
   robots: {
     index: true,
@@ -88,8 +88,7 @@ export const metadata: Metadata = {
     "content-language": "en-NG",
   },
   icons: {
-    icon: [{ url: "/favicon.ico" }, { url: "/icon.svg", type: "image/svg+xml" }],
-    apple: [{ url: "/apple-touch-icon.png" }],
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
   },
   manifest: "/manifest.webmanifest",
 };
