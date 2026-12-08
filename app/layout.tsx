@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
+import { SeoJsonLd } from "@/components/SeoJsonLd";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
@@ -108,7 +109,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en-NG" className={display.variable}>
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased">
+        <SeoJsonLd />
+        {children}
+      </body>
     </html>
   );
 }
