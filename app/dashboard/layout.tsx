@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -8,6 +9,11 @@ import { DashboardMobileNav } from "@/components/DashboardMobileNav";
 import { DashboardAtmosphere } from "@/components/DashboardAtmosphere";
 import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
+
+export const metadata: Metadata = {
+  title: "Dashboard",
+  robots: { index: false, follow: false, nocache: true },
+};
 
 export default async function DashboardLayout({
   children,
