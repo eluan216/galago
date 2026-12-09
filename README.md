@@ -202,3 +202,11 @@ npm run build
 The `/api/fiat`, `/api/crypto`, `/api/orders`, `/api/vtpass`, `/api/esim`,
 `/api/telegram`, and `/api/currency` route handlers implement the related
 server-side workflows.
+
+
+## Legal and operational notes
+
+The `/legal` page is a working draft based on the current application, not
+legal advice. Review it under Nigerian law and keep its retention, contact, and
+refund details aligned with actual business practices before treating it as
+final.
