@@ -62,6 +62,7 @@ never commit `.env.local`, provider credentials, or service-role keys.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public Supabase key used by the app |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only privileged database operations |
 | `NEXT_PUBLIC_APP_URL` | Public app URL used for provider callbacks |
+| `CRON_SECRET` | Required bearer secret for scheduled order reconciliation |
 | `PAYSTACK_SECRET_KEY` | Paystack wallet funding |
 | `PAYSTACK_PUBLIC_KEY` | Paystack public key, if required by the client |
 | `NOWPAYMENTS_API_KEY` | NOWPayments invoice creation |
@@ -77,7 +78,9 @@ never commit `.env.local`, provider credentials, or service-role keys.
 | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Optional bot username without `@`, for dashboard links |
 
 Set production secrets in your hosting provider's environment-variable
-settings, not in source files or `NEXT_PUBLIC_*` variables.
+settings, not in source files or `NEXT_PUBLIC_*` variables. Configure a strong
+`CRON_SECRET` in Vercel Production before enabling scheduled order
+reconciliation; Vercel Cron sends it as a bearer token.
 
 ### Telegram bot
 
@@ -144,9 +147,15 @@ a pending purchase until its status is resolved.
 
 Supabase migrations live in [`supabase/migrations`](./supabase/migrations).
 They use PostgreSQL syntax. This repository has known differences between
-local and remote migration history, so do not run `supabase db push` until the
-histories are reconciled. Review and apply migrations through the established
-deployment workflow.
+local and remote migration history, so do not run `supabase db push` until
+the histories are reconciled. Review and apply migrations through the
+established deployment workflow.
+
+The financial-security-hardening migration in this branch must not be applied
+to production until the remote migration history has been reconciled and the
+migration has been reviewed against the target database. It adds a unique
+Paystack credit index, serializes wallet credit operations, restricts profile
+updates to customer-editable fields, and narrows privileged function grants.
 
 ### VS Code SQL diagnostics
 
@@ -192,11 +201,4 @@ npm run build
 
 The `/api/fiat`, `/api/crypto`, `/api/orders`, `/api/vtpass`, `/api/esim`,
 `/api/telegram`, and `/api/currency` route handlers implement the related
-server-side operations.
-
-## Legal and operational notes
-
-The `/legal` page is a working draft based on the current application, not
-legal advice. Review it under Nigerian law and keep its retention, contact, and
-refund details aligned with actual business practices before treating it as
-final.
+server-side workflows.
