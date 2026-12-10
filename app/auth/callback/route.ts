@@ -14,7 +14,6 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
-  const flowId = searchParams.get("sb_flow_id") ?? searchParams.get("flow_id") ?? searchParams.get("flowId");
   const next = searchParams.get("next") ?? "/dashboard";
   const safeNext = next.startsWith("/") ? next : "/dashboard";
   const origin = originOf(request);
@@ -28,10 +27,7 @@ export async function GET(request: Request) {
 
   let failed = true;
   if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(
-      code,
-      flowId ? { flowId } : undefined
-    );
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) failed = false;
   } else if (tokenHash && type) {
     const { error } = await supabase.auth.verifyOtp({
