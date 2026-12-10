@@ -1,6 +1,6 @@
 -- Stop users from changing their own role or email.
 -- Column-level grants replace the blanket UPDATE grant.
--- Applied to project uqqxtdrjjvmzfqoycpdt on 2026-12-10.
+-- Applied to project uqqxtdrjjvmzfqoycpdt as version 20261210100316.
 
 revoke all on table public.profiles from anon;
 
