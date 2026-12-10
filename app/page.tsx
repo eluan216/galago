@@ -33,7 +33,7 @@ const serviceFacts = [
   },
   {
     title: "Support",
-    body: "Email ogumaeluan@gmail.com with your account email and order reference.",
+    body: "Email support@galagong.com with your account email and order reference.",
   },
 ];
 
@@ -511,7 +511,7 @@ export default function HomePage() {
                 Create account
               </Link>
               <a
-                href="mailto:ogumaeluan@gmail.com"
+                href="mailto:support@galagong.com"
                 className="hover:text-[var(--li)]"
               >
                 Contact support

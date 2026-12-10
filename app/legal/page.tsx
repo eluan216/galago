@@ -242,9 +242,9 @@ export default function LegalPage() {
             email{" "}
             <a
               className="text-[var(--bl)] underline"
-              href="mailto:ogumaeluan@gmail.com"
+              href="mailto:support@galagong.com"
             >
-              ogumaeluan@gmail.com
+              support@galagong.com
             </a>
             . Include your Galago account email and relevant transaction or
             order reference. Never send your password, full payment-card

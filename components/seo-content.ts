@@ -12,7 +12,7 @@ export const site = {
     "Galago is a Nigerian digital services wallet. Keep a naira balance, pay for airtime, mobile data, bills and travel eSIM plans, and follow every order from one account.",
   country: "Nigeria",
   currency: "NGN",
-  supportEmail: "ogumaeluan@gmail.com",
+  supportEmail: "support@galagong.com",
   updated: "2026-12-10",
 };
 
@@ -88,6 +88,6 @@ export const faqs = [
   {
     question: "Who do I contact for support?",
     answer:
-      "Email ogumaeluan@gmail.com with your Galago account email and the transaction or order reference. Never send your password, full card details or provider API keys.",
+      "Email support@galagong.com with your Galago account email and the transaction or order reference. Never send your password, full card details or provider API keys.",
   },
 ];
