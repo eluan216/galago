@@ -1,10 +1,15 @@
 /**
- * Structured data for Google / Bing (Organization + WebSite + SoftwareApplication).
- * GEO: Nigeria / en-NG audience signals via description and areaServed.
+ * Structured data for Google, Bing and AI answer engines.
+ * Organization + WebSite + WebPage + SoftwareApplication + Services +
+ * FAQPage + HowTo, all from the shared copy in seo-content.ts.
  */
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://galagong.com";
+import { faqs, services, site, siteUrl } from "@/components/seo-content";
+
+const organizationId = `${siteUrl}/#organization`;
+const websiteId = `${siteUrl}/#website`;
+const webpageId = `${siteUrl}/#webpage`;
+const faqId = `${siteUrl}/#faq`;
 
 export function SeoJsonLd() {
   const graph = {
@@ -12,54 +17,119 @@ export function SeoJsonLd() {
     "@graph": [
       {
         "@type": "Organization",
-        "@id": `${siteUrl}/#organization`,
-        name: "Galago",
+        "@id": organizationId,
+        name: site.name,
         url: siteUrl,
-        logo: `${siteUrl}/icon.svg`,
-        description:
-          "Galago is a digital services wallet for Nigeria — Naira and crypto funding, bill payments, and social engagements.",
-        areaServed: {
-          "@type": "Country",
-          name: "Nigeria",
+        logo: {
+          "@type": "ImageObject",
+          url: `${siteUrl}/icon.svg`,
         },
+        description: site.description,
+        areaServed: { "@type": "Country", name: site.country },
         contactPoint: {
           "@type": "ContactPoint",
           contactType: "customer support",
-          email: "ogumaeluan@gmail.com",
+          email: site.supportEmail,
           availableLanguage: ["en"],
           areaServed: "NG",
         },
       },
       {
         "@type": "WebSite",
-        "@id": `${siteUrl}/#website`,
+        "@id": websiteId,
         url: siteUrl,
-        name: "Galago",
-        description:
-          "Digital services, one wallet. Built for Nigerian users.",
-        publisher: { "@id": `${siteUrl}/#organization` },
+        name: site.name,
+        description: site.tagline,
+        publisher: { "@id": organizationId },
         inLanguage: "en-NG",
-        potentialAction: {
-          "@type": "SearchAction",
-          target: `${siteUrl}/auth/signup`,
-          "query-input": "required name=search_term_string",
-        },
+      },
+      {
+        "@type": "WebPage",
+        "@id": webpageId,
+        url: siteUrl,
+        name: "Galago — digital services, one wallet",
+        description: site.description,
+        isPartOf: { "@id": websiteId },
+        about: { "@id": organizationId },
+        mainEntity: { "@id": faqId },
+        inLanguage: "en-NG",
+        dateModified: site.updated,
       },
       {
         "@type": "SoftwareApplication",
-        name: "Galago",
+        name: site.name,
         applicationCategory: "FinanceApplication",
         operatingSystem: "Web",
         url: siteUrl,
+        description: site.description,
+        featureList: services.map((s) => s.name),
         offers: {
           "@type": "Offer",
           price: "0",
           priceCurrency: "NGN",
         },
-        description:
-          "Wallet for airtime, bills, social engagements, and multi-currency display with Naira settlement.",
         inLanguage: "en-NG",
         countriesSupported: "NG",
+        publisher: { "@id": organizationId },
+      },
+      {
+        "@type": "ItemList",
+        name: "Galago services",
+        itemListElement: services.map((service, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          item: {
+            "@type": "Service",
+            name: service.name,
+            description: service.description,
+            provider: { "@id": organizationId },
+            areaServed: { "@type": "Country", name: site.country },
+          },
+        })),
+      },
+      {
+        "@type": "FAQPage",
+        "@id": faqId,
+        url: `${siteUrl}/#faq`,
+        inLanguage: "en-NG",
+        mainEntity: faqs.map((faq) => ({
+          "@type": "Question",
+          name: faq.question,
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: faq.answer,
+          },
+        })),
+      },
+      {
+        "@type": "HowTo",
+        name: "How to place an order with Galago",
+        description:
+          "Fund your Galago wallet, place an order, and follow the provider result.",
+        totalTime: "PT5M",
+        step: [
+          {
+            "@type": "HowToStep",
+            position: 1,
+            name: "Fund",
+            text: "Add money with a payment method that is available in your wallet. A successful deposit shows in your naira balance.",
+            url: `${siteUrl}/#how`,
+          },
+          {
+            "@type": "HowToStep",
+            position: 2,
+            name: "Order",
+            text: "Pick a service and enter the recipient or account details. For hold-based orders, the amount is reserved while delivery is pending.",
+            url: `${siteUrl}/#how`,
+          },
+          {
+            "@type": "HowToStep",
+            position: 3,
+            name: "Settle",
+            text: "A confirmed delivery settles the reserved amount. A confirmed failure releases it under the service refund workflow.",
+            url: `${siteUrl}/#how`,
+          },
+        ],
       },
     ],
   };
