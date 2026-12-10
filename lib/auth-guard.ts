@@ -1,3 +1,9 @@
+/**
+ * Server-side guard for email sign-in and sign-up.
+ * The check runs inside our own route, so a client that skips the widget
+ * still cannot sign in.
+ */
+
 import { NextResponse, type NextRequest } from "next/server";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimitDurable } from "@/lib/security/rate-limit";
@@ -5,27 +11,14 @@ import { clientKey, rateLimitDurable } from "@/lib/security/rate-limit";
 const VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
 /**
- * Checks the Turnstile token for sign-in and sign-up, and rate limits the
- * attempts. Without TURNSTILE_SECRET_KEY (local dev, preview) the check is
- * skipped so those environments keep working.
+ * Returns an error response when the attempt must stop, or null to continue.
+ * Without TURNSTILE_SECRET_KEY (local dev, preview) only the rate limits run.
  */
-export async function POST(req: NextRequest) {
-  const secret = process.env.TURNSTILE_SECRET_KEY;
-  if (!secret) return NextResponse.json({ ok: true, skipped: true });
-
-  let body: { token?: unknown; email?: unknown };
-  try {
-    body = (await req.json()) as { token?: unknown; email?: unknown };
-  } catch {
-    return apiError(400, "Invalid request");
-  }
-
-  const token = typeof body.token === "string" ? body.token.trim() : "";
-  const email =
-    typeof body.email === "string"
-      ? body.email.trim().toLowerCase().slice(0, 320)
-      : "";
-
+export async function guardAuthAttempt(
+  req: NextRequest,
+  token: string,
+  email: string
+): Promise<NextResponse | null> {
   const ipLimit = await rateLimitDurable(
     `auth-ip:${clientKey(req)}`,
     10,
@@ -52,6 +45,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const secret = process.env.TURNSTILE_SECRET_KEY;
+  if (!secret) return null;
+
   if (!token) return apiError(400, "Complete the bot check.");
 
   try {
@@ -68,7 +64,7 @@ export async function POST(req: NextRequest) {
     });
     const data = (await res.json()) as { success?: boolean };
     if (!data.success) return apiError(400, "Bot check failed. Try again.");
-    return NextResponse.json({ ok: true });
+    return null;
   } catch (err) {
     logServerError("auth/turnstile", err);
     return apiError(502, "Could not check the bot test. Try again.");

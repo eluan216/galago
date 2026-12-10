@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { GalagoWordmark, GalagoMark } from "@/components/logo";
 import { GoogleButton } from "@/components/GoogleButton";
 import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
-import { verifyBotCheck } from "@/lib/turnstile";
 
 /** Prefer production URL so confirm links never point at localhost */
 function appOrigin() {
@@ -17,6 +17,7 @@ function appOrigin() {
 }
 
 export default function SignUpPage() {
+  const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -31,48 +32,48 @@ export default function SignUpPage() {
     setLoading(true);
     setError(null);
 
-    if (turnstileSiteKey) {
-      if (!botToken) {
-        setError("Complete the bot check.");
-        setLoading(false);
-        return;
-      }
-      const check = await verifyBotCheck(botToken, email);
-      if (!check.ok) {
-        setError(check.error);
-        setBotToken(null);
-        setBotAttempt((n) => n + 1);
-        setLoading(false);
-        return;
-      }
+    if (turnstileSiteKey && !botToken) {
+      setError("Complete the bot check.");
+      setLoading(false);
+      return;
     }
 
-    const origin = appOrigin();
-    let supabase;
+    let res: Response;
     try {
-      supabase = createClient();
+      res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password, fullName, token: botToken }),
+      });
     } catch {
-      setError("Platform setup is incomplete. Contact the administrator.");
-      setLoading(false);
-      return;
-    }
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName },
-        emailRedirectTo: `${origin}/auth/callback`,
-      },
-    });
-
-    if (error) {
-      setError(error.message);
+      setError("Could not reach the server. Check your connection and try again.");
       setLoading(false);
       return;
     }
 
-    setSuccess(true);
-    setLoading(false);
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      needsConfirmation?: boolean;
+      error?: string;
+    };
+
+    if (!res.ok || !data.ok) {
+      setError(data.error || "Could not create the account. Try again.");
+      // The bot token is used once, so show a new widget for the next try.
+      setBotToken(null);
+      setBotAttempt((n) => n + 1);
+      setLoading(false);
+      return;
+    }
+
+    if (data.needsConfirmation) {
+      setSuccess(true);
+      setLoading(false);
+      return;
+    }
+
+    router.push("/dashboard");
+    router.refresh();
   }
 
   async function handleGoogle() {

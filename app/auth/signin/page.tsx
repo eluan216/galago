@@ -7,7 +7,6 @@ import { createClient } from "@/lib/supabase/client";
 import { GalagoWordmark } from "@/components/logo";
 import { GoogleButton } from "@/components/GoogleButton";
 import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
-import { verifyBotCheck } from "@/lib/turnstile";
 
 function SignInForm() {
   const router = useRouter();
@@ -29,34 +28,35 @@ function SignInForm() {
     setLoading(true);
     setError(null);
 
-    if (turnstileSiteKey) {
-      if (!botToken) {
-        setError("Complete the bot check.");
-        setLoading(false);
-        return;
-      }
-      const check = await verifyBotCheck(botToken, email);
-      if (!check.ok) {
-        setError(check.error);
-        setBotToken(null);
-        setBotAttempt((n) => n + 1);
-        setLoading(false);
-        return;
-      }
-    }
-
-    let supabase;
-    try {
-      supabase = createClient();
-    } catch {
-      setError("Platform setup is incomplete. Contact the administrator.");
+    if (turnstileSiteKey && !botToken) {
+      setError("Complete the bot check.");
       setLoading(false);
       return;
     }
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
 
-    if (error) {
-      setError(error.message);
+    let res: Response;
+    try {
+      res = await fetch("/api/auth/signin", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, password, token: botToken }),
+      });
+    } catch {
+      setError("Could not reach the server. Check your connection and try again.");
+      setLoading(false);
+      return;
+    }
+
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+    };
+
+    if (!res.ok || !data.ok) {
+      setError(data.error || "Sign-in failed. Try again.");
+      // The bot token is used once, so show a new widget for the next try.
+      setBotToken(null);
+      setBotAttempt((n) => n + 1);
       setLoading(false);
       return;
     }
