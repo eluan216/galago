@@ -1,14 +1,25 @@
 import type { MetadataRoute } from "next";
+import { siteUrl } from "@/components/seo-content";
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://galagong.com";
+// Search engines plus AI answer engines that cite sources.
+const aiAgents = [
+  "GPTBot",
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "ClaudeBot",
+  "Claude-User",
+  "PerplexityBot",
+  "Google-Extended",
+  "Applebot-Extended",
+  "Bingbot",
+];
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/legal", "/auth/signin", "/auth/signup"],
+        allow: ["/", "/legal", "/auth/signin", "/auth/signup", "/llms.txt"],
         disallow: [
           "/dashboard",
           "/dashboard/",
@@ -17,6 +28,11 @@ export default function robots(): MetadataRoute.Robots {
           "/auth/signout",
         ],
       },
+      ...aiAgents.map((userAgent) => ({
+        userAgent,
+        allow: ["/", "/legal", "/llms.txt"],
+        disallow: ["/dashboard", "/api/", "/auth/callback", "/auth/signout"],
+      })),
     ],
     sitemap: `${siteUrl}/sitemap.xml`,
     host: siteUrl,

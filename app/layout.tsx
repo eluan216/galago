@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
 import { SeoJsonLd } from "@/components/SeoJsonLd";
+import { site, siteUrl } from "@/components/seo-content";
 import "./globals.css";
 
 const display = Bricolage_Grotesque({
@@ -9,17 +10,13 @@ const display = Bricolage_Grotesque({
   display: "swap",
 });
 
-const siteUrl =
-  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "https://galagong.com";
-
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
     default: "Galago — Digital services, one wallet | Nigeria",
     template: "%s · Galago",
   },
-  description:
-    "Galago is a Nigerian digital services wallet. Fund in Naira or crypto, pay airtime and bills, and order social engagements from one dashboard — built for users across Nigeria and Africa.",
+  description: site.description,
   applicationName: "Galago",
   authors: [{ name: "Galago", url: siteUrl }],
   creator: "Galago",
@@ -28,13 +25,15 @@ export const metadata: Metadata = {
     "Galago",
     "Nigeria wallet",
     "digital services Nigeria",
-    "airtime Nigeria",
+    "buy airtime Nigeria",
+    "buy data Nigeria",
+    "pay electricity bill Nigeria",
     "bill payment Nigeria",
-    "Paystack",
-    "USDT Nigeria",
-    "social media engagement",
-    "SMM Nigeria",
-    "eSIM",
+    "eSIM Nigeria",
+    "travel eSIM plans",
+    "naira wallet",
+    "Paystack wallet",
+    "USDT TRC20 wallet",
     "crypto wallet Naira",
   ],
   category: "finance",
@@ -49,25 +48,16 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_NG",
     url: siteUrl,
-    siteName: "Galago",
+    siteName: site.name,
     title: "Galago — Digital services, one wallet",
     description:
-      "One wallet for Nigerian bill payments, airtime, social engagements, and crypto funding. Grow while you sleep.",
-    images: [
-      {
-        url: "/icon.svg",
-        width: 512,
-        height: 512,
-        alt: "Galago",
-      },
-    ],
+      "One naira wallet for airtime, data, bills, travel eSIMs and order tracking in Nigeria.",
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "Galago — Digital services, one wallet",
     description:
-      "Nigerian digital services wallet: Naira + USDT, bills, airtime, social orders.",
-    images: ["/icon.svg"],
+      "Nigerian digital services wallet: airtime, data, bills, eSIMs and order tracking.",
   },
   robots: {
     index: true,
