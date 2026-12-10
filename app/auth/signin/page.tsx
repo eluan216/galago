@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { GalagoWordmark } from "@/components/logo";
 import { GoogleButton } from "@/components/GoogleButton";
+import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
+import { verifyBotCheck } from "@/lib/turnstile";
 
 function SignInForm() {
   const router = useRouter();
@@ -19,11 +21,29 @@ function SignInForm() {
   const [error, setError] = useState<string | null>(
     authError ? "Sign-in failed. Try again or use Google." : null
   );
+  const [botToken, setBotToken] = useState<string | null>(null);
+  const [botAttempt, setBotAttempt] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
+
+    if (turnstileSiteKey) {
+      if (!botToken) {
+        setError("Complete the bot check.");
+        setLoading(false);
+        return;
+      }
+      const check = await verifyBotCheck(botToken, email);
+      if (!check.ok) {
+        setError(check.error);
+        setBotToken(null);
+        setBotAttempt((n) => n + 1);
+        setLoading(false);
+        return;
+      }
+    }
 
     let supabase;
     try {
@@ -104,6 +124,14 @@ function SignInForm() {
             placeholder="••••••••"
           />
         </div>
+
+        {turnstileSiteKey && (
+          <Turnstile
+            key={botAttempt}
+            siteKey={turnstileSiteKey}
+            onToken={setBotToken}
+          />
+        )}
 
         <button type="submit" disabled={loading} className="btn-galago w-full">
           {loading ? "Signing in…" : "Sign in"}

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { GalagoWordmark, GalagoMark } from "@/components/logo";
 import { GoogleButton } from "@/components/GoogleButton";
+import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
+import { verifyBotCheck } from "@/lib/turnstile";
 
 /** Prefer production URL so confirm links never point at localhost */
 function appOrigin() {
@@ -21,11 +23,29 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [botToken, setBotToken] = useState<string | null>(null);
+  const [botAttempt, setBotAttempt] = useState(0);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
+
+    if (turnstileSiteKey) {
+      if (!botToken) {
+        setError("Complete the bot check.");
+        setLoading(false);
+        return;
+      }
+      const check = await verifyBotCheck(botToken, email);
+      if (!check.ok) {
+        setError(check.error);
+        setBotToken(null);
+        setBotAttempt((n) => n + 1);
+        setLoading(false);
+        return;
+      }
+    }
 
     const origin = appOrigin();
     let supabase;
@@ -170,6 +190,14 @@ export default function SignUpPage() {
                 placeholder="At least 6 characters"
               />
             </div>
+
+            {turnstileSiteKey && (
+              <Turnstile
+                key={botAttempt}
+                siteKey={turnstileSiteKey}
+                onToken={setBotToken}
+              />
+            )}
 
             <button type="submit" disabled={loading} className="btn-galago w-full">
               {loading ? "Creating account…" : "Create account"}
