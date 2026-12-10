@@ -2,9 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Policies | Galago",
+  title: "Policies",
   description:
     "Galago's privacy policy, terms and conditions, and refund and cancellation information.",
+  alternates: {
+    canonical: "/legal",
+  },
+  openGraph: {
+    type: "article",
+    url: "/legal",
+    title: "Galago policies — privacy, terms and refunds",
+    description:
+      "How Galago handles account and payment data, the terms of use, and the refund and cancellation rules.",
+  },
 };
 
 const lastUpdated = "November 20, 2026";
@@ -25,16 +35,16 @@ export default function LegalPage() {
       </header>
 
       <div className="max-w-[900px] mx-auto px-6 py-10 space-y-8">
-        <aside className="rounded-2xl border-2 border-amber-500/50 bg-amber-50 p-5 text-sm text-[var(--ink)]">
-          <strong>Draft for review.</strong> This page reflects the current
-          Galago application and is not legal advice. Have it reviewed under
-          applicable Nigerian law before relying on it as a final policy.
-        </aside>
-
         <nav aria-label="Policy sections" className="flex flex-wrap gap-3">
-          <a className="btn-galago btn-galago-sm" href="#privacy">Privacy policy</a>
-          <a className="btn-galago btn-galago-sm" href="#terms">Terms &amp; conditions</a>
-          <a className="btn-galago btn-galago-sm" href="#refunds">Refunds &amp; cancellations</a>
+          <a className="btn-galago btn-galago-sm" href="#privacy">
+            Privacy policy
+          </a>
+          <a className="btn-galago btn-galago-sm" href="#terms">
+            Terms &amp; conditions
+          </a>
+          <a className="btn-galago btn-galago-sm" href="#refunds">
+            Refunds &amp; cancellations
+          </a>
         </nav>
 
         <section id="privacy" className="scroll-mt-6 rounded-2xl bg-white p-6 sm:p-8">
@@ -99,14 +109,14 @@ export default function LegalPage() {
 
           <h3 className="mt-6 font-bold">Storage, security, and retention</h3>
           <p>
-            Account and transaction information is stored in the application&apos;s
-            Supabase database. Galago uses server-side credentials for
-            privileged operations and access controls for account records.
-            No online service can guarantee absolute security. Records are
-            retained for as long as needed to operate the account, reconcile
-            payments and orders, address disputes or security issues, and
-            satisfy applicable legal obligations. The project does not define
-            fixed retention periods.
+            Account and transaction information is stored in the
+            application&apos;s Supabase database. Galago uses server-side
+            credentials for privileged operations and access controls for
+            account records. No online service can guarantee absolute security.
+            Records are retained for as long as needed to operate the account,
+            reconcile payments and orders, address disputes or security issues,
+            and satisfy applicable legal obligations. The project does not
+            define fixed retention periods.
           </p>
 
           <h3 className="mt-6 font-bold">Your choices and requests</h3>
@@ -230,7 +240,10 @@ export default function LegalPage() {
           <p>
             For privacy requests or help with an unresolved payment or order,
             email{" "}
-            <a className="text-[var(--bl)] underline" href="mailto:ogumaeluan@gmail.com">
+            <a
+              className="text-[var(--bl)] underline"
+              href="mailto:ogumaeluan@gmail.com"
+            >
               ogumaeluan@gmail.com
             </a>
             . Include your Galago account email and relevant transaction or
