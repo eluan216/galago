@@ -1,25 +1,66 @@
 /**
- * Galago Middleware — session cookies + protect /dashboard (fail closed).
+ * Galago Middleware — markdown negotiation for public pages,
+ * session cookies, and a fail-closed /dashboard gate.
  */
 
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { prefersMarkdown } from "@/lib/markdown-negotiation";
+import {
+  hasMarkdownAlternate,
+  markdownDocumentPath,
+  normalizePublicPath,
+} from "@/lib/public-routes";
+
+function negotiateMarkdown(request: NextRequest) {
+  if (!prefersMarkdown(request.headers.get("accept"))) return null;
+  const path = normalizePublicPath(request.nextUrl.pathname);
+  if (!hasMarkdownAlternate(path)) return null;
+  const target = markdownDocumentPath(path);
+  if (!target) return null;
+  const url = request.nextUrl.clone();
+  url.pathname = target;
+  const response = NextResponse.rewrite(url);
+  response.headers.set("Vary", "Accept");
+  return response;
+}
+
+function withMarkdownAlternate(request: NextRequest) {
+  const response = NextResponse.next();
+  const alternate = markdownDocumentPath(
+    normalizePublicPath(request.nextUrl.pathname)
+  );
+  if (!alternate) return response;
+  response.headers.set(
+    "Link",
+    `<${alternate}>; rel="alternate"; type="text/markdown"`
+  );
+  response.headers.set("Vary", "Accept");
+  return response;
+}
 
 export async function middleware(request: NextRequest) {
+  const markdown = negotiateMarkdown(request);
+  if (markdown) return markdown;
+
+  const path = request.nextUrl.pathname;
+  const isDashboard = path.startsWith("/dashboard");
+  const isAuth =
+    path.startsWith("/auth/signin") || path.startsWith("/auth/signup");
+
+  if (!isDashboard && !isAuth) {
+    return withMarkdownAlternate(request);
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const isDashboard = request.nextUrl.pathname.startsWith("/dashboard");
-  const isAuth =
-    request.nextUrl.pathname.startsWith("/auth/signin") ||
-    request.nextUrl.pathname.startsWith("/auth/signup");
 
   if (!url || !anonKey) {
     console.error(
       "[middleware] Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY"
     );
-    // Fail closed for dashboard when auth cannot be verified
     if (isDashboard) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/auth/signin";
@@ -36,7 +77,7 @@ export async function middleware(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
+        setAll(cookiesToSet: { name: string; value: string; options?: CookieOptions }[]) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value)
           );
@@ -66,7 +107,6 @@ export async function middleware(request: NextRequest) {
     }
   } catch (err) {
     console.error("[middleware] auth check failed:", err);
-    // Fail closed for protected routes
     if (isDashboard) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/auth/signin";
@@ -80,5 +120,19 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/auth/signin", "/auth/signup"],
+  matcher: [
+    "/",
+    "/about",
+    "/contact",
+    "/faq",
+    "/legal",
+    "/hold-and-release",
+    "/pay-bills-with-usdt",
+    "/airtime-data-bills",
+    "/airtime-data-bills/:path*",
+    "/auth/signin",
+    "/auth/signup",
+    "/dashboard",
+    "/dashboard/:path*",
+  ],
 };

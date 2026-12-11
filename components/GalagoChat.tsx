@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Bot, ChevronDown, Send, Sparkles } from "lucide-react";
+import { featureEsimEnabled } from "@/lib/product-flags";
 
 type ChatMessage = {
   id: number;
@@ -29,13 +30,15 @@ function getReply(message: string) {
     return "Galago supports eligible Nigerian bill payments, including electricity and TV services. Availability depends on the provider and can vary by account.";
   }
   if (text.includes("esim") || text.includes("travel") || text.includes("sim")) {
-    return "Browse supported destinations and eSIM data plans in the app. Before purchase, compare the destination, data allowance and validity period.";
+    return featureEsimEnabled()
+      ? "Browse supported destinations and eSIM data plans in the dashboard. Before purchase, compare the destination, data allowance and validity period."
+      : "Travel eSIMs are coming soon. Purchases stay off until the provider approves Galago, so the wallet cannot be charged for an eSIM yet. Airtime, data and bills are available from your naira balance.";
   }
   if (text.includes("airtime") || text.includes("data") || text.includes("mobile")) {
     return "You can purchase airtime and supported mobile data plans for Nigerian networks. Select the network and enter the recipient number in the dashboard.";
   }
   if (text.includes("refund") || text.includes("failed") || text.includes("fail")) {
-    return "If a purchase fails, provider status is reflected in your order. Any applicable refund or release follows the payment and fulfilment workflow for that service.";
+    return "Marketplace orders hold funds until delivery is confirmed, then release them if the provider confirms a failure. Airtime, data and bills refund to your naira wallet when the provider confirms the purchase failed. A pending result stays pending.";
   }
   if (text.includes("buy") || text.includes("service") || text.includes("hello") || text.includes("hi")) {
     return "I can help you explore airtime, data, bill payments, eSIM plans and order tracking. What would you like to do?";
@@ -225,7 +228,7 @@ export function GalagoChat() {
           )}
         </span>
         <span className="hidden pr-1 text-left sm:block">
-          <span className="block text-[10px] font-black uppercase tracking-[0.12em] opacity-70">
+          <span className="block text-[10px] font-black uppercase tracking-[0.12em]">
             Need help?
           </span>
           <span className="block text-sm font-black">Chat with Gigi</span>

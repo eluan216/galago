@@ -5,7 +5,7 @@
  * It reads/writes auth cookies so the session stays in sync on the server.
  */
 
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 export async function createClient() {
@@ -26,7 +26,7 @@ export async function createClient() {
         },
         // Next.js may throw if we try to set cookies from a pure Server Component.
         // Route Handlers / Server Actions can set them; we swallow the error otherwise.
-        setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
+        setAll(cookiesToSet: { name: string; value: string; options?: CookieOptions }[]) {
           try {
             cookiesToSet.forEach(({ name, value, options }) =>
               cookieStore.set(name, value, options)

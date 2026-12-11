@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
-import { SeoJsonLd } from "@/components/SeoJsonLd";
+import { OrganizationJsonLd } from "@/components/SeoJsonLd";
 import { site, siteUrl } from "@/components/seo-content";
 import "./globals.css";
 
@@ -13,7 +13,7 @@ const display = Bricolage_Grotesque({
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Galago — Digital services, one wallet | Nigeria",
+    default: "Galago — Naira wallet for airtime, data and bills | Nigeria",
     template: "%s · Galago",
   },
   description: site.description,
@@ -29,12 +29,15 @@ export const metadata: Metadata = {
     "buy data Nigeria",
     "pay electricity bill Nigeria",
     "bill payment Nigeria",
-    "eSIM Nigeria",
-    "travel eSIM plans",
     "naira wallet",
     "Paystack wallet",
-    "USDT TRC20 wallet",
-    "crypto wallet Naira",
+    "USDT TRC20 Nigeria",
+    "pay bills with USDT",
+    "MTN data",
+    "Airtel data",
+    "Glo data",
+    "9mobile airtime",
+    "hold and release refund",
   ],
   category: "finance",
   alternates: {
@@ -49,15 +52,13 @@ export const metadata: Metadata = {
     locale: "en_NG",
     url: siteUrl,
     siteName: site.name,
-    title: "Galago — Digital services, one wallet",
-    description:
-      "One naira wallet for airtime, data, bills, travel eSIMs and order tracking in Nigeria.",
+    title: "Galago — Naira wallet for airtime, data and bills",
+    description: site.description,
   },
   twitter: {
     card: "summary_large_image",
-    title: "Galago — Digital services, one wallet",
-    description:
-      "Nigerian digital services wallet: airtime, data, bills, eSIMs and order tracking.",
+    title: "Galago — Naira wallet for airtime, data and bills",
+    description: site.description,
   },
   robots: {
     index: true,
@@ -99,7 +100,7 @@ export default function RootLayout({
   return (
     <html lang="en-NG" className={display.variable}>
       <body className="min-h-screen antialiased">
-        <SeoJsonLd />
+        <OrganizationJsonLd />
         {children}
       </body>
     </html>

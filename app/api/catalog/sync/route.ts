@@ -112,7 +112,8 @@ async function runSync(admin: SupabaseClient, force: boolean) {
     const offers = plan.offers.flatMap((offer) => {
       const serviceId = serviceIds.get(offer.service_key);
       if (!serviceId) return [];
-      const { service_key: _serviceKey, ...rest } = offer;
+      const { service_key: serviceKey, ...rest } = offer;
+      void serviceKey;
       return [{ ...rest, service_id: serviceId }];
     });
 

@@ -3,7 +3,10 @@ import { GalagoMark, GalagoWordmark } from "@/components/logo";
 import { HoldDemo } from "@/components/HoldDemo";
 import { GalagoChat } from "@/components/GalagoChat";
 import { SignupQRCode } from "@/components/SignupQRCode";
-import { faqs } from "@/components/seo-content";
+import { PublicFooter } from "@/components/PublicSite";
+import { HomeJsonLd } from "@/components/SeoJsonLd";
+import { featuredFaqs } from "@/components/seo-content";
+import { featureEsimEnabled } from "@/lib/product-flags";
 
 const signupUrl = new URL(
   "/auth/signup",
@@ -25,15 +28,17 @@ const serviceFacts = [
   },
   {
     title: "What you can pay for",
-    body: "Airtime, mobile data, electricity, TV, education and travel eSIM plans.",
+    body: featureEsimEnabled()
+      ? "Airtime, mobile data, electricity, TV, education and travel eSIM plans."
+      : "Airtime, mobile data, electricity, TV and education. Travel eSIMs are coming soon.",
   },
   {
-    title: "Order status",
-    body: "Each order follows the connected provider status and shows in your account.",
+    title: "If it fails",
+    body: "A confirmed failed bill is refunded to your wallet. Marketplace orders release a hold when delivery fails.",
   },
   {
     title: "Support",
-    body: "Email support@galagong.com with your account email and order reference.",
+    body: "Use the contact form or email support@galagong.com with your account email and reference.",
   },
 ];
 
@@ -46,30 +51,47 @@ const serviceFacts = [
 export default function HomePage() {
   return (
     <main className="min-h-screen bg-[var(--bl)] text-white">
+      <HomeJsonLd />
       {/* Nav */}
       <nav className="sticky top-0 z-20 py-3.5 px-0">
         <div className="max-w-[1180px] mx-auto px-6">
-          <div className="glass-nav flex items-center gap-5 sm:gap-7 rounded-full py-1.5 pl-2.5 pr-2">
+          <div className="glass-nav flex items-center gap-2 sm:gap-5 rounded-full py-1.5 pl-2.5 pr-2">
             <Link href="/" className="shrink-0">
               <GalagoWordmark />
             </Link>
-            <div className="hidden sm:flex gap-6 flex-1 ml-2 text-[12px] font-bold tracking-[0.06em] uppercase">
-              <a href="#services" className="opacity-85 hover:opacity-100 hover:text-[var(--li)]">
+            <div className="hidden lg:flex gap-5 flex-1 ml-2 text-[12px] font-bold tracking-[0.06em] uppercase">
+              <a href="#services" className="text-white hover:text-[var(--li)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--li)] rounded-sm">
                 Services
               </a>
-              <a href="#how" className="opacity-85 hover:opacity-100 hover:text-[var(--li)]">
+              <a href="#how" className="text-white hover:text-[var(--li)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--li)] rounded-sm">
                 How it works
               </a>
-              <a href="#about" className="opacity-85 hover:opacity-100 hover:text-[var(--li)]">
+              <Link href="/about" className="text-white hover:text-[var(--li)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--li)] rounded-sm">
                 About
-              </a>
-              <a href="#faq" className="opacity-85 hover:opacity-100 hover:text-[var(--li)]">
+              </Link>
+              <Link href="/faq" className="text-white hover:text-[var(--li)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--li)] rounded-sm">
                 FAQ
-              </a>
+              </Link>
+              <Link href="/contact" className="text-white hover:text-[var(--li)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--li)] rounded-sm">
+                Contact
+              </Link>
             </div>
+            <details className="lg:hidden relative">
+              <summary className="cursor-pointer list-none whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.06em] text-white rounded-full px-2 py-2">
+                Menu
+              </summary>
+              <div className="absolute left-0 z-30 mt-2 w-48 rounded-2xl bg-[var(--ink)] p-3 shadow-xl flex flex-col gap-2 text-[13px] font-bold normal-case tracking-normal">
+                <a href="#services" className="text-white hover:text-[var(--li)]">Services</a>
+                <a href="#how" className="text-white hover:text-[var(--li)]">How it works</a>
+                <Link href="/about" className="text-white hover:text-[var(--li)]">About</Link>
+                <Link href="/faq" className="text-white hover:text-[var(--li)]">FAQ</Link>
+                <Link href="/contact" className="text-white hover:text-[var(--li)]">Contact</Link>
+                <Link href="/auth/signin" className="text-white hover:text-[var(--li)] sm:hidden">Sign in</Link>
+              </div>
+            </details>
             <Link
               href="/auth/signin"
-              className="text-[12px] font-bold tracking-[0.06em] uppercase opacity-90 hover:opacity-100"
+              className="hidden sm:inline text-[12px] font-bold tracking-[0.06em] uppercase whitespace-nowrap text-white hover:text-[var(--li)]"
             >
               Sign in
             </Link>
@@ -97,10 +119,10 @@ export default function HomePage() {
             Your digital services. One wallet.
           </h1>
 
-          <p className="relative z-[3] max-w-[430px] text-[17px] mt-8 mb-6 text-[#e7e5ff]">
-            Explore supported digital services, Nigerian bill payments and
-            eSIM plans in one account. Fund your wallet when you're ready,
-            place an order, and track its status from your dashboard.
+          <p className="relative z-[3] max-w-[460px] text-[17px] mt-8 mb-6 text-white">
+            Fund a naira wallet with Paystack or USDT, then pay Nigerian
+            airtime, data and bills. If a provider confirms the purchase
+            failed, the naira comes back to your wallet.
           </p>
 
           <div className="relative z-[3] flex flex-wrap gap-3.5 pb-28">
@@ -140,7 +162,7 @@ export default function HomePage() {
                   {[
                     "Bill payments",
                     "Airtime & data",
-                    "eSIM plans",
+                    "Refunds on failure",
                     "Order tracking",
                     "Paystack + USDT where available",
                   ].map((t) => (
@@ -217,7 +239,9 @@ export default function HomePage() {
                     & data
                   </>
                 ),
-                body: "Top up supported Nigerian mobile networks.",
+                body: "Top up MTN, Airtel, Glo and 9mobile when the catalogue lists them.",
+                href: "/airtime-data-bills",
+                linkLabel: "See networks",
                 panel: (
                   <>
                     <div className="flex justify-between bg-white/14 rounded-lg px-2.5 py-1.5">
@@ -243,7 +267,9 @@ export default function HomePage() {
                     payments
                   </>
                 ),
-                body: "Pay eligible electricity, TV, data and education services.",
+                body: "Pay electricity, TV and education from naira, including a USDT-funded balance.",
+                href: "/pay-bills-with-usdt",
+                linkLabel: "Pay with USDT",
                 panel: (
                   <>
                     <div className="flex justify-between bg-white/14 rounded-lg px-2.5 py-1.5">
@@ -269,7 +295,10 @@ export default function HomePage() {
                     eSIMs
                   </>
                 ),
-                body: "Explore supported destinations and data plans.",
+                body: featureEsimEnabled()
+                  ? "Explore supported destinations and data plans."
+                  : "Coming soon. Purchases stay off until the provider approves Galago.",
+                comingSoon: !featureEsimEnabled(),
                 panel: (
                   <>
                     <div className="flex justify-between bg-white/14 rounded-lg px-2.5 py-1.5">
@@ -295,7 +324,9 @@ export default function HomePage() {
                     tracking
                   </>
                 ),
-                body: "Follow service requests and transaction updates in your account.",
+                body: "Holds release when delivery fails. Confirmed failed bills return to your wallet.",
+                href: "/hold-and-release",
+                linkLabel: "How refunds work",
                 panel: (
                   <>
                     <div className="flex justify-between bg-white/14 rounded-lg px-2.5 py-1.5">
@@ -321,6 +352,11 @@ export default function HomePage() {
                 <h3 className="text-2xl font-black uppercase leading-none">
                   {c.title}
                 </h3>
+                {"comingSoon" in c && c.comingSoon && (
+                  <p className="m-0 text-[11px] font-black uppercase tracking-[0.12em] text-[var(--bl)]">
+                    Coming soon
+                  </p>
+                )}
                 <p
                   className={`m-0 text-sm min-h-[44px] ${
                     c.lime ? "text-[#2b3300]" : "text-[var(--mu)]"
@@ -331,6 +367,16 @@ export default function HomePage() {
                 <div className="mt-3 w-full bg-[var(--bl)] rounded-2xl p-3.5 text-white shadow-[0_8px_0_var(--bl2)] text-left text-[13px] min-h-[130px] flex flex-col gap-2">
                   {c.panel}
                 </div>
+                {"href" in c && c.href && (
+                  <Link
+                    href={c.href}
+                    className={`mt-3 text-[12px] font-black uppercase tracking-[0.06em] underline underline-offset-2 ${
+                      c.lime ? "text-[var(--ink)]" : "text-[var(--bl)]"
+                    }`}
+                  >
+                    {c.linkLabel}
+                  </Link>
+                )}
               </article>
             ))}
           </div>
@@ -393,7 +439,7 @@ export default function HomePage() {
           </div>
           <div>
             <h2 className="font-black uppercase tracking-tight text-[clamp(34px,5vw,56px)] leading-[0.98]">
-              Your orders don't have to wait for you.
+              Your orders don&apos;t have to wait for you.
             </h2>
             <p className="text-[var(--mu)] text-[19px] max-w-[520px] mt-4 mb-7">
               Galago routes requests through connected service providers and
@@ -422,12 +468,12 @@ export default function HomePage() {
             Good to know
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {faqs.map((item) => (
+            {featuredFaqs.map((item) => (
               <details key={item.question} className="rounded-2xl bg-[var(--of)] p-5">
                 <summary className="cursor-pointer font-black">
                   {item.question}
                 </summary>
-                <p className="mb-0 mt-3 text-[var(--mu)]">{item.answer}</p>
+                <p className="mb-0 mt-3 text-[var(--ink)] leading-relaxed">{item.answer}</p>
               </details>
             ))}
           </div>
@@ -471,7 +517,7 @@ export default function HomePage() {
               <p className="m-0 text-center text-[13px] font-extrabold uppercase tracking-[0.08em]">
                 Scan to open signup
               </p>
-              <p className="m-0 text-center text-[12px] font-medium text-[var(--ink)]/70 max-w-[200px]">
+              <p className="m-0 text-center text-[12px] font-medium text-[var(--ink)] max-w-[200px]">
                 Points to Galago on your phone — same create-account flow.
               </p>
             </div>
@@ -479,63 +525,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <footer className="bg-[var(--ink)] text-[#bfbbe8] py-8 text-sm">
-        <div className="max-w-[1180px] mx-auto px-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 pb-8">
-            <div className="col-span-2 md:col-span-1">
-              <p className="text-white font-black uppercase tracking-wide mb-2">
-                Galago
-              </p>
-              <p className="m-0 max-w-[220px]">
-                Digital services, one wallet.
-              </p>
-            </div>
-            <nav aria-label="Explore" className="flex flex-col items-start gap-2">
-              <h2 className="text-white font-bold mb-1">Explore</h2>
-              <a href="#services" className="hover:text-[var(--li)]">
-                Services
-              </a>
-              <a href="#how" className="hover:text-[var(--li)]">
-                How it works
-              </a>
-              <a href="#faq" className="hover:text-[var(--li)]">
-                FAQs
-              </a>
-            </nav>
-            <nav aria-label="Account" className="flex flex-col items-start gap-2">
-              <h2 className="text-white font-bold mb-1">Account</h2>
-              <Link href="/auth/signin" className="hover:text-[var(--li)]">
-                Sign in
-              </Link>
-              <Link href="/auth/signup" className="hover:text-[var(--li)]">
-                Create account
-              </Link>
-              <a
-                href="mailto:support@galagong.com"
-                className="hover:text-[var(--li)]"
-              >
-                Contact support
-              </a>
-            </nav>
-            <nav aria-label="Legal" className="flex flex-col items-start gap-2">
-              <h2 className="text-white font-bold mb-1">Policies</h2>
-              <Link href="/legal#privacy" className="hover:text-[var(--li)]">
-                Privacy policy
-              </Link>
-              <Link href="/legal#terms" className="hover:text-[var(--li)]">
-                Terms & conditions
-              </Link>
-              <Link href="/legal#refunds" className="hover:text-[var(--li)]">
-                Refunds & cancellations
-              </Link>
-            </nav>
-          </div>
-          <div className="border-t border-white/20 pt-5 flex flex-wrap justify-between gap-3">
-            <span>© {new Date().getFullYear()} Galago</span>
-            <span>Operating in Nigeria</span>
-          </div>
-        </div>
-      </footer>
+      <PublicFooter />
       <GalagoChat />
     </main>
   );
