@@ -206,7 +206,7 @@ export default function SignUpPage() {
           </form>
 
           <p className="mt-5 text-center text-[11px] leading-relaxed text-white/55">
-            By creating an account you agree to Galago's{" "}
+            By creating an account you agree to Galago&apos;s{" "}
             <Link
               href="/legal#terms"
               className="text-white/85 underline underline-offset-2 hover:text-[var(--li)]"

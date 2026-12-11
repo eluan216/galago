@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
 import { GalagoCard } from "@/components/GalagoCard";
+import { featureEsimEnabled } from "@/lib/product-flags";
 
 function formatNaira(kobo: number) {
   return new Intl.NumberFormat("en-NG", {
@@ -62,6 +63,7 @@ export default async function DashboardPage() {
     "Galago user";
   const balance = wallet?.balance_kobo ?? 0;
 
+  const esimLive = featureEsimEnabled();
   const services = [
     {
       href: "/dashboard/bills",
@@ -94,10 +96,10 @@ export default async function DashboardPage() {
       href: "/dashboard/esim",
       kicker: "Travel",
       title: "eSIM data plans",
-      body: "Coming soon",
+      body: esimLive ? "Browse travel data plans" : "Coming soon",
       icon: "esim",
       accent: "#7c3aed",
-      live: false,
+      live: esimLive,
     },
     {
       href: "/dashboard/telegram",
@@ -108,7 +110,7 @@ export default async function DashboardPage() {
       accent: "#0284c7",
       live: false,
     },
-  ] as const;
+  ];
 
   const liveCount = services.filter((s) => s.live).length;
 

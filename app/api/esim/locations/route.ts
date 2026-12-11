@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getLocations } from "@/lib/esimaccess";
+import { esimPurchasesEnabled } from "@/lib/product-flags";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,7 @@ export async function GET() {
 
     return NextResponse.json({
       locations: await getLocations(),
-      purchases_enabled: process.env.ESIM_ACCESS_PURCHASES_ENABLED === "true",
+      purchases_enabled: esimPurchasesEnabled(),
     });
   } catch (error) {
     console.error("eSIM locations error:", error);

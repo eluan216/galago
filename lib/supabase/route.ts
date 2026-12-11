@@ -4,7 +4,7 @@
  * response object that the handler returns.
  */
 
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import type { NextRequest, NextResponse } from "next/server";
 
 export function createRouteClient(req: NextRequest, res: NextResponse) {
@@ -19,7 +19,7 @@ export function createRouteClient(req: NextRequest, res: NextResponse) {
       getAll() {
         return req.cookies.getAll();
       },
-      setAll(cookiesToSet: { name: string; value: string; options?: any }[]) {
+      setAll(cookiesToSet: { name: string; value: string; options?: CookieOptions }[]) {
         cookiesToSet.forEach(({ name, value, options }) =>
           res.cookies.set(name, value, options)
         );

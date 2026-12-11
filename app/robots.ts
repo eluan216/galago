@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/components/seo-content";
 
-// Search engines plus AI answer engines that cite sources.
 const aiAgents = [
   "GPTBot",
   "OAI-SearchBot",
@@ -14,24 +13,28 @@ const aiAgents = [
   "Bingbot",
 ];
 
+const disallow = [
+  "/dashboard",
+  "/dashboard/",
+  "/api/",
+  "/auth/callback",
+  "/auth/signout",
+  "/md",
+  "/md/",
+];
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/legal", "/auth/signin", "/auth/signup", "/llms.txt"],
-        disallow: [
-          "/dashboard",
-          "/dashboard/",
-          "/api/",
-          "/auth/callback",
-          "/auth/signout",
-        ],
+        allow: ["/", "/llms.txt"],
+        disallow,
       },
       ...aiAgents.map((userAgent) => ({
         userAgent,
-        allow: ["/", "/legal", "/llms.txt"],
-        disallow: ["/dashboard", "/api/", "/auth/callback", "/auth/signout"],
+        allow: ["/", "/llms.txt"],
+        disallow,
       })),
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

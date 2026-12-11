@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PublicFooter, PublicHeader } from "@/components/PublicSite";
 
 export const metadata: Metadata = {
   title: "Policies",
@@ -21,7 +22,9 @@ const lastUpdated = "November 20, 2026";
 
 export default function LegalPage() {
   return (
-    <main className="min-h-screen bg-[var(--of)] text-[var(--ink)]">
+    <div className="min-h-screen bg-[var(--of)] text-[var(--ink)]">
+      <PublicHeader />
+      <main id="content">
       <header className="bg-[var(--bl)] text-white py-12">
         <div className="max-w-[900px] mx-auto px-6">
           <Link href="/" className="text-[var(--li)] font-bold hover:underline">
@@ -30,7 +33,7 @@ export default function LegalPage() {
           <h1 className="mt-6 mb-3 text-4xl sm:text-5xl font-black uppercase tracking-tight">
             Policies
           </h1>
-          <p className="m-0 text-white/80">Last updated: {lastUpdated}</p>
+          <p className="m-0 text-white">Last updated: {lastUpdated}</p>
         </div>
       </header>
 
@@ -239,7 +242,11 @@ export default function LegalPage() {
           <h2 className="text-2xl sm:text-3xl font-black uppercase">Contact Galago</h2>
           <p>
             For privacy requests or help with an unresolved payment or order,
-            email{" "}
+            use the{" "}
+            <Link className="text-[var(--bl)] underline" href="/contact">
+              contact form
+            </Link>{" "}
+            or email{" "}
             <a
               className="text-[var(--bl)] underline"
               href="mailto:support@galagong.com"
@@ -248,10 +255,13 @@ export default function LegalPage() {
             </a>
             . Include your Galago account email and relevant transaction or
             order reference. Never send your password, full payment-card
-            details, or provider/API secrets.
+            details, or provider/API secrets. Galago aims to reply within one
+            business day, Monday to Friday, West Africa Time.
           </p>
         </section>
       </div>
-    </main>
+      </main>
+      <PublicFooter />
+    </div>
   );
 }

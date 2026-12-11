@@ -9,14 +9,19 @@ import {
   translate,
 } from "@/lib/dashboard-language";
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
+import { featureEsimEnabled } from "@/lib/product-flags";
 
-const menuLinks = [
-  ["/dashboard", "Overview"],
-  ["/dashboard/wallet", "Wallet"],
-  ["/dashboard/bills", "Bills"],
-  ["/dashboard/esim", "eSIM"],
-  ["/dashboard/orders", "Orders"],
-] as const;
+const esimLive = featureEsimEnabled();
+
+const menuLinks: { href?: string; label: string; soon?: boolean }[] = [
+  { href: "/dashboard", label: "Overview" },
+  { href: "/dashboard/wallet", label: "Wallet" },
+  { href: "/dashboard/bills", label: "Bills" },
+  esimLive
+    ? { href: "/dashboard/esim", label: "eSIM" }
+    : { label: "eSIM", soon: true },
+  { href: "/dashboard/orders", label: "Orders" },
+];
 
 function initials(fullName: string | null, email?: string | null) {
   const source = (fullName || email || "G").trim();
@@ -182,7 +187,22 @@ export function DashboardMenu({
             </div>
 
             <nav aria-label={t("Menu")} className="p-2">
-              {menuLinks.map(([href, label]) => {
+              {menuLinks.map((item) => {
+                if (!item.href || item.soon) {
+                  return (
+                    <div
+                      key={item.label}
+                      aria-disabled="true"
+                      className="flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] font-semibold text-white"
+                    >
+                      <span>{t(item.label)}</span>
+                      <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--li)]">
+                        {t("Coming soon")}
+                      </span>
+                    </div>
+                  );
+                }
+                const href = item.href;
                 const active =
                   href === "/dashboard"
                     ? pathname === "/dashboard"
@@ -196,10 +216,10 @@ export function DashboardMenu({
                     className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] font-semibold transition
                       ${active
                         ? "bg-[var(--li)]/15 text-[var(--li)]"
-                        : "text-white/80 hover:bg-white/6 hover:text-white"
+                        : "text-white/90 hover:bg-white/6 hover:text-white"
                       }`}
                   >
-                    {t(label)}
+                    {t(item.label)}
                     {active && (
                       <span
                         className="h-1.5 w-1.5 rounded-full bg-[var(--li)]"

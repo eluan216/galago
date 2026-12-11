@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
 import { translate } from "@/lib/dashboard-language";
+import { featureEsimEnabled } from "@/lib/product-flags";
 
 type Location = {
   code: string;
@@ -134,6 +136,10 @@ export default function EsimPage() {
   }, []);
 
   useEffect(() => {
+    if (!featureEsimEnabled()) {
+      setLoadingLocations(false);
+      return;
+    }
     let active = true;
     async function load() {
       try {
@@ -332,6 +338,37 @@ export default function EsimPage() {
     } finally {
       setBusyOrderId(null);
     }
+  }
+
+  if (!featureEsimEnabled()) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <p className="text-[11px] font-black uppercase tracking-[0.14em] text-[var(--li)]">
+            {t("Travel")}
+          </p>
+          <h1 className="text-2xl font-black uppercase tracking-tight text-white">
+            {t("eSIM")} · {t("Coming soon")}
+          </h1>
+          <p className="text-white text-[15px] mt-2 max-w-xl leading-relaxed">
+            {t(
+              "Travel eSIM purchases are coming soon. They stay off until the provider approves Galago, so this page cannot charge your wallet."
+            )}
+          </p>
+        </div>
+        <section className={cardClass}>
+          <h2 className="text-[15px] font-black uppercase tracking-tight">
+            {t("Coming soon")}
+          </h2>
+          <p className="text-[15px] leading-relaxed mt-2 mb-4">
+            {t("Airtime, data and bills are available from your naira wallet today.")}
+          </p>
+          <Link href="/dashboard/bills" className="btn-galago btn-galago-sm">
+            {t("Bills")}
+          </Link>
+        </section>
+      </div>
+    );
   }
 
   return (
@@ -543,6 +580,8 @@ export default function EsimPage() {
                               rel="noreferrer"
                               className="block rounded-xl border border-[var(--ink)]/10 p-2"
                             >
+                              {/* Provider QR hosts are not fixed, so next/image cannot optimize them. */}
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
                                 src={profile.qrCodeUrl}
                                 alt="eSIM installation QR code"

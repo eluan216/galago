@@ -13,6 +13,7 @@ import { providerPriceToNgnKobo } from "@/lib/esim-pricing";
 import { PROVIDER_MARKUP_PERCENT } from "@/lib/markups";
 import { isOrderOutcomeUnknown, isProfileReady } from "@/lib/esim-lifecycle";
 import { getUsdRates } from "@/lib/fx-rates";
+import { esimPurchasesEnabled, featureEsimEnabled } from "@/lib/product-flags";
 
 export const runtime = "nodejs";
 
@@ -59,11 +60,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (process.env.ESIM_ACCESS_PURCHASES_ENABLED !== "true") {
+    if (!esimPurchasesEnabled()) {
       return NextResponse.json(
         {
-          error:
-            "eSIM purchases are disabled until live provider access and test funding are confirmed. No wallet debit was made.",
+          error: featureEsimEnabled()
+            ? "eSIM purchases are disabled until live provider access and test funding are confirmed. No wallet debit was made."
+            : "eSIM purchases are coming soon. They stay off until the provider approves Galago. No wallet debit was made.",
         },
         { status: 503 }
       );
