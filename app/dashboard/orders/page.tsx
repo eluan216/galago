@@ -220,6 +220,11 @@ export default function OrdersPage() {
                       >
                         {t(o.status)}
                       </span>
+                      {o.status === "failed" && (
+                        <span className="block text-[10px] font-medium text-rose-500/80 normal-case mt-0.5">
+                          {t("Funds returned")}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 tabular-nums">{o.quantity}</td>
                     <td className="px-4 py-2.5 tabular-nums font-medium">
@@ -252,6 +257,10 @@ export default function OrdersPage() {
                             </button>
                           )}
                         </div>
+                      ) : o.status === "failed" ? (
+                        <span className="text-rose-600/70 text-[11px] font-medium">
+                          {t("Returned")}
+                        </span>
                       ) : (
                         <span className="text-[var(--mu)] text-[11px]">—</span>
                       )}
