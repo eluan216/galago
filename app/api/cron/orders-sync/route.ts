@@ -5,6 +5,7 @@
  * Vercel Cron sends Authorization: Bearer <CRON_SECRET> when configured.
  */
 
+import { timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
@@ -18,13 +19,31 @@ import { apiError, logServerError } from "@/lib/security/http";
 export const maxDuration = 60;
 
 function authorized(req: NextRequest) {
-  const auth = req.headers.get("authorization");
+  const auth = req.headers.get("authorization") || "";
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && auth === `Bearer ${cronSecret}`) return true;
-  if (isAdminSecret(req.headers.get("x-galago-admin-secret"))) return true;
-  // Vercel Cron invokes with CRON_SECRET when set on the project
-  if (cronSecret && req.headers.get("x-vercel-cron") === "1") return true;
-  return false;
+
+  if (cronSecret) {
+    const expected = Buffer.from(`Bearer ${cronSecret}`);
+    const received = Buffer.from(auth);
+    if (
+      expected.length === received.length &&
+      timingSafeEqual(expected, received)
+    ) {
+      return true;
+    }
+  }
+
+  // Retain the explicit admin-secret path for controlled manual runs.
+  // x-vercel-cron is not authentication: arbitrary callers can send it.
+  return isAdminSecret(req.headers.get("x-galago-admin-secret"));
+}
+
+function rpcSucceeded(data: unknown): boolean {
+  return Boolean(
+    data &&
+      typeof data === "object" &&
+      (data as Record<string, unknown>).ok === true
+  );
 }
 
 export async function GET(req: NextRequest) {
@@ -67,44 +86,79 @@ export async function GET(req: NextRequest) {
                 Math.max(0, order.quantity - Math.floor(remains))
               )
             : null;
+
           if (delivered !== null && delivered < order.quantity) {
-            await admin.rpc("settle_partial_order", {
-              p_user_id: order.user_id,
-              p_order_id: order.id,
-              p_delivered_qty: delivered,
-            });
+            const { data, error: rpcError } = await admin.rpc(
+              "settle_partial_order",
+              {
+                p_user_id: order.user_id,
+                p_order_id: order.id,
+                p_delivered_qty: delivered,
+              }
+            );
+            if (rpcError || !rpcSucceeded(data)) {
+              logServerError(
+                "cron_settle_partial",
+                rpcError || "settle_partial_order returned a non-success result"
+              );
+              results.push({ id: order.id, error: "settlement_failed" });
+              continue;
+            }
             results.push({ id: order.id, action: "settle_partial", delivered });
             continue;
           }
         }
 
         if (mapped.action === "settle" || mapped.action === "settle_partial") {
-          await admin.rpc("complete_order", {
+          const { data, error: rpcError } = await admin.rpc("complete_order", {
             p_user_id: order.user_id,
             p_order_id: order.id,
           });
+          if (rpcError || !rpcSucceeded(data)) {
+            logServerError(
+              "cron_settle_order",
+              rpcError || "complete_order returned a non-success result"
+            );
+            results.push({ id: order.id, error: "settlement_failed" });
+            continue;
+          }
           results.push({ id: order.id, action: "settle" });
           continue;
         }
 
         if (mapped.action === "release") {
-          await admin.rpc("release_order", {
+          const { data, error: rpcError } = await admin.rpc("release_order", {
             p_user_id: order.user_id,
             p_order_id: order.id,
           });
+          if (rpcError || !rpcSucceeded(data)) {
+            logServerError(
+              "cron_release_order",
+              rpcError || "release_order returned a non-success result"
+            );
+            results.push({ id: order.id, error: "release_failed" });
+            continue;
+          }
           results.push({ id: order.id, action: "release" });
           continue;
         }
 
         if (mapped.action === "processing" && order.status !== "processing") {
-          await admin
+          const { error: updateError } = await admin
             .from("orders")
             .update({
               status: "processing",
               updated_at: new Date().toISOString(),
             })
             .eq("id", order.id);
+
+          if (updateError) {
+            logServerError("cron_mark_processing", updateError);
+            results.push({ id: order.id, error: "status_update_failed" });
+            continue;
+          }
         }
+
         results.push({
           id: order.id,
           action: mapped.action,
