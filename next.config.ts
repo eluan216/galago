@@ -31,23 +31,17 @@ function contentSecurityPolicy(frameAncestors: string, extraSources = ""): strin
   ].join("; ");
 }
 
+/**
+ * Telegram's in-app browser and Telegram Web frame the real site.
+ * frame-ancestors still blocks every other origin. X-Frame-Options is omitted
+ * because DENY would override this and refuse Telegram's webview.
+ */
 const securityHeaders = [
-  ...sharedSecurityHeaders,
-  { key: "X-Frame-Options", value: "DENY" },
-  {
-    key: "Content-Security-Policy",
-    value: contentSecurityPolicy("'none'"),
-  },
-];
-
-/** Telegram opens the Mini App in a webview. The rest of the site stays unframeable. */
-const telegramAppHeaders = [
   ...sharedSecurityHeaders,
   {
     key: "Content-Security-Policy",
     value: contentSecurityPolicy(
-      "https://web.telegram.org https://*.telegram.org",
-      " https://telegram.org"
+      "'self' https://web.telegram.org https://*.telegram.org"
     ),
   },
 ];
@@ -56,14 +50,15 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns: [{ protocol: "https", hostname: "**.supabase.co" }],
   },
+  async redirects() {
+    return [
+      { source: "/telegram-app", destination: "/", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {
-        source: "/telegram-app",
-        headers: telegramAppHeaders,
-      },
-      {
-        source: "/((?!telegram-app$).*)",
+        source: "/(.*)",
         headers: securityHeaders,
       },
     ];

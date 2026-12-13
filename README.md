@@ -104,8 +104,10 @@ npm run telegram:register
 
 That calls `setWebhook` (`secret_token`, updates `message` and
 `callback_query`), `setMyCommands`, `setMyDescription`,
-`setMyShortDescription`, and `setChatMenuButton`. The menu button opens
-`${NEXT_PUBLIC_APP_URL}/telegram-app` when that URL is https. The same
+`setMyShortDescription`, and `setChatMenuButton`. The menu button and the
+inline **Open Galago App** button open `${NEXT_PUBLIC_APP_URL}` when that URL
+is https. `/telegram-app` redirects to `/` so an older button still lands on
+the real site. The same
 `setWebhook` call without the script:
 
 ```bash
@@ -230,7 +232,7 @@ npm run build
 | `/dashboard/wallet` | Wallet funding, balance, and ledger |
 | `/dashboard/orders` | Marketplace order history |
 | `/dashboard/telegram` | Link the Telegram bot |
-| `/telegram-app` | Telegram Mini App for wallet, orders, and marketplace checkout |
+| `/telegram-app` | Redirects to `/` so older Telegram buttons open the real site |
 | `/dashboard/orders/new` | Create an eligible marketplace order |
 | `/dashboard/bills` | VTpass catalogue, verification, purchases, and status |
 | `/dashboard/esim` | eSIM destinations, packages, orders, and profiles |

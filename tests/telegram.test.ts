@@ -10,7 +10,6 @@ import {
   TELEGRAM_COMMANDS,
   TELEGRAM_DESCRIPTION,
   TELEGRAM_SHORT_DESCRIPTION,
-  balanceMessage,
   botFatherCommandLines,
   confirmOrderMessage,
   extractLinkCode,
@@ -27,7 +26,13 @@ import {
   telegramMiniAppUrl,
   webhookSecretsMatch,
 } from "../lib/telegram/bot";
-import { escapeHtml } from "../lib/telegram/cards";
+import {
+  balanceMessage,
+  escapeHtml,
+  homeMenuCard,
+  ordersCard,
+  servicesMessage,
+} from "../lib/telegram/cards";
 import {
   callbackDataFits,
   homeKeyboard,
@@ -228,17 +233,40 @@ test("platform grids are two columns, popular-first, and keep compact pager cont
   }
 });
 
-test("home menu can launch the Mini App over https", () => {
+test("home menu opens the real Galago site over https", () => {
   const previous = process.env.NEXT_PUBLIC_APP_URL;
   process.env.NEXT_PUBLIC_APP_URL = "https://galago.example";
   const keyboard = homeKeyboard({ webAppUrl: telegramMiniAppUrl(), pendingConfirm: false });
   const launch = keyboard.inline_keyboard.flat().find((button) => "web_app" in button);
   assert.ok(launch && "web_app" in launch);
-  assert.equal(launch.web_app.url, "https://galago.example/telegram-app");
+  assert.equal(launch.web_app.url, "https://galago.example");
+  assert.equal(launch.web_app.url.includes("/telegram-app"), false);
   assert.equal(launch.text, "✨ Open Galago App");
   process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
   assert.equal(telegramMiniAppUrl(), null);
   restoreEnv("NEXT_PUBLIC_APP_URL", previous);
+});
+
+test("home cards stay inside Telegram's HTML subset", () => {
+  const cards = [
+    servicesMessage(),
+    balanceMessage(691500),
+    homeMenuCard(691500),
+    ordersCard([
+      {
+        id: "abcdef12-0000-0000-0000-000000000000",
+        status: "failed <hold> & refund",
+        quantity: 100,
+        amountKobo: 1000,
+        createdAt: "2024-11-22T00:01:00.000Z",
+      },
+    ]),
+  ];
+  for (const card of cards) {
+    assert.equal(telegramHtmlError(card), null, card);
+  }
+  assert.equal(servicesMessage().includes("<b>Services</b>"), true);
+  assert.equal(servicesMessage().includes("Airtime"), true);
 });
 
 test("README documents the BotFather profile and command list", () => {
@@ -249,7 +277,8 @@ test("README documents the BotFather profile and command list", () => {
   }
   assert.equal(readme.includes("npm run telegram:register"), true);
   assert.equal(registerScript.includes("setChatMenuButton"), true);
-  assert.equal(registerScript.includes("/telegram-app"), true);
+  assert.equal(registerScript.includes("web_app: { url: appUrl }"), true);
+  assert.equal(registerScript.includes("/telegram-app"), false);
   assert.equal(registerScript.includes("setMyCommands"), true);
 });
 
@@ -270,4 +299,55 @@ test("deep links only use a safe bot username and a real link code", () => {
 function restoreEnv(name: string, value: string | undefined) {
   if (value === undefined) delete process.env[name];
   else process.env[name] = value;
+}
+
+const TELEGRAM_HTML_TAGS = new Set([
+  "b",
+  "strong",
+  "i",
+  "em",
+  "u",
+  "ins",
+  "s",
+  "strike",
+  "del",
+  "code",
+  "pre",
+  "a",
+  "span",
+  "tg-spoiler",
+  "blockquote",
+  "tg-emoji",
+]);
+
+function telegramHtmlError(text: string): string | null {
+  const stack: string[] = [];
+  let index = 0;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === "&") {
+      const semi = text.indexOf(";", index);
+      const entity = semi === -1 ? "" : text.slice(index, semi + 1);
+      const named = entity === "&lt;" || entity === "&gt;" || entity === "&amp;" || entity === "&quot;";
+      const numeric = /^&#\d+;$/.test(entity) || /^&#x[0-9a-f]+;$/i.test(entity);
+      if (!named && !numeric) return `bad entity at ${index}`;
+      index = semi + 1;
+      continue;
+    }
+    if (char === "<") {
+      const end = text.indexOf(">", index);
+      if (end === -1) return "unclosed tag";
+      const raw = text.slice(index + 1, end);
+      const closing = raw.startsWith("/");
+      const name = (closing ? raw.slice(1) : raw).split(/\s/)[0]?.toLowerCase() || "";
+      if (!TELEGRAM_HTML_TAGS.has(name)) return `unsupported tag ${name}`;
+      if (!closing) stack.push(name);
+      else if (stack.pop() !== name) return `mismatched ${name}`;
+      index = end + 1;
+      continue;
+    }
+    if (char === ">") return `raw > at ${index}`;
+    index += 1;
+  }
+  return stack.length ? `unclosed ${stack.join(",")}` : null;
 }
