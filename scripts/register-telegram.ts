@@ -57,6 +57,22 @@ async function main() {
     short_description: TELEGRAM_SHORT_DESCRIPTION,
   });
 
+  const miniAppUrl = `${appUrl}/telegram-app`;
+  if (miniAppUrl.startsWith("https://")) {
+    await telegram("setChatMenuButton", {
+      menu_button: {
+        type: "web_app",
+        text: "Open Galago",
+        web_app: { url: miniAppUrl },
+      },
+    });
+    console.log(`Menu button opens ${miniAppUrl}`);
+  } else {
+    console.warn(
+      "Skipped setChatMenuButton because NEXT_PUBLIC_APP_URL is not https. Telegram Mini Apps require https."
+    );
+  }
+
   console.log(`Webhook registered at ${webhookUrl}`);
   console.log("");
   console.log("About:");

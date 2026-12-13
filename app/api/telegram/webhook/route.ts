@@ -2,12 +2,13 @@ import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { placeMarketplaceOrder } from "@/lib/marketplace/place-order";
-import { answerTelegramCallback, sendTelegramMessage } from "@/lib/telegram/api";
 import {
-  balanceMessage,
-  confirmOrderMessage,
-  formatNairaKobo,
-  formatUnitNaira,
+  answerTelegramCallback,
+  presentTelegramCard,
+} from "@/lib/telegram/api";
+import { formatNairaKobo } from "@/lib/telegram/money";
+import {
+  dashboardTelegramLink,
   hashLinkCode,
   helpMessage,
   informationalReply,
@@ -16,18 +17,41 @@ import {
   orderHoldKobo,
   parseCommand,
   parseQuantity,
-  placedOrderMessage,
   plainText,
-  servicesMessage,
-  welcomeMessage,
+  telegramMiniAppUrl,
   webhookSecretsMatch,
 } from "@/lib/telegram/bot";
 import {
+  balanceMessage,
+  confirmOrderMessage,
+  escapeHtml,
+  homeMenuCard,
+  htmlNotice,
+  htmlText,
+  insufficientBalanceCard,
+  offerListCard,
+  ordersCard,
+  placedOrderMessage,
+  platformListCard,
+  priceChangedCard,
+  quantityCard,
+  serviceListCard,
+  servicesMessage,
+  targetCard,
+  welcomeCard,
+} from "@/lib/telegram/cards";
+import {
+  CATALOG_PAGE_SIZE,
   confirmKeyboard,
+  homeKeyboard,
+  menuKeyboard,
   offerKeyboard,
   parseCallback,
   platformKeyboard,
+  quantityKeyboard,
   serviceKeyboard,
+  targetKeyboard,
+  welcomeKeyboard,
   type CatalogCallback,
 } from "@/lib/telegram/catalog";
 import { logServerError, validateTargetLink } from "@/lib/security/http";
@@ -50,7 +74,7 @@ type TelegramUpdate = {
     id: string;
     from: TelegramUser;
     data?: string;
-    message?: { chat: { id: number; type: string } };
+    message?: { message_id?: number; chat: { id: number; type: string } };
   };
 };
 
@@ -64,7 +88,11 @@ type ChatState = {
   target_link?: string;
   idempotency_key?: string;
   preview_kobo?: number;
+  card_message_id?: number;
+  service_id?: string;
 };
+
+type CardView = { chatId: number; messageId?: number };
 
 const UUID_TEXT =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,7 +101,25 @@ function readState(value: unknown): ChatState {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const state = value as ChatState;
   if (state.action && state.action !== "marketplace_order") return {};
+  if (
+    state.card_message_id != null &&
+    (!Number.isInteger(state.card_message_id) || state.card_message_id <= 0)
+  ) {
+    delete state.card_message_id;
+  }
+  if (state.service_id && !UUID_TEXT.test(state.service_id)) delete state.service_id;
   return state;
+}
+
+function viewFor(chatId: number, messageId?: number, state?: ChatState): CardView {
+  return {
+    chatId,
+    messageId: messageId ?? state?.card_message_id,
+  };
+}
+
+async function present(view: CardView, text: string, replyMarkup?: unknown) {
+  return presentTelegramCard(view.chatId, text, replyMarkup, view.messageId);
 }
 
 async function loadAccount(admin: Admin, telegramUserId: string, chatId: string) {
@@ -115,11 +161,66 @@ async function saveState(admin: Admin, telegramUserId: string, state: ChatState)
   if (error) throw new Error(`Could not save Telegram chat state: ${error.message}`);
 }
 
+async function renderFlow(
+  admin: Admin,
+  telegramUserId: string,
+  state: ChatState,
+  view: CardView,
+  text: string,
+  replyMarkup?: unknown
+) {
+  const messageId = await present(view, text, replyMarkup);
+  const next: ChatState = {
+    ...state,
+    card_message_id: messageId ?? state.card_message_id ?? view.messageId,
+  };
+  await saveState(admin, telegramUserId, next);
+  return next;
+}
+
 function privateChat(chatType: string, chatId: number, userId: number): boolean {
   return chatType === "private" && String(chatId) === String(userId);
 }
 
-async function showPlatforms(admin: Admin, chatId: number, page: number) {
+function isPending(state: ChatState): boolean {
+  return state.step === "confirm" || state.step === "submitting";
+}
+
+async function walletKobo(admin: Admin, userId: string): Promise<number> {
+  const { data, error } = await admin
+    .from("wallets")
+    .select("balance_kobo")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load wallet balance: ${error.message}`);
+  return Number(data?.balance_kobo) || 0;
+}
+
+async function showHome(
+  admin: Admin,
+  view: CardView,
+  userId: string,
+  pending: boolean
+) {
+  const balance = await walletKobo(admin, userId);
+  await present(
+    view,
+    homeMenuCard(balance),
+    homeKeyboard({ webAppUrl: telegramMiniAppUrl(), pendingConfirm: pending })
+  );
+}
+
+async function showWelcome(view: CardView) {
+  const link = dashboardTelegramLink();
+  const keyboard = welcomeKeyboard(link);
+  await present(
+    view,
+    welcomeCard(),
+    keyboard.inline_keyboard.length ? keyboard : undefined
+  );
+}
+
+async function showPlatforms(admin: Admin, view: CardView, page: number) {
   const { data: services, error: serviceError } = await admin
     .from("services")
     .select("platform_id")
@@ -138,44 +239,57 @@ async function showPlatforms(admin: Admin, chatId: number, page: number) {
   const visible = (platforms || []).filter((row) => platformIds.has(String(row.id)));
   const keyboard = platformKeyboard(visible, page);
   if (!keyboard) {
-    await sendTelegramMessage(chatId, "There are no marketplace services available right now.");
+    await present(view, htmlNotice("There are no marketplace services available right now."), menuKeyboard());
     return;
   }
-  await sendTelegramMessage(chatId, keyboard.text, keyboard.keyboard);
+  const pages = keyboard.keyboard.inline_keyboard.length
+    ? pageCount(visible.length)
+    : 1;
+  await present(view, platformListCard(Math.min(page, pages - 1) + 1, pages), keyboard.keyboard);
+}
+
+function pageCount(count: number): number {
+  return Math.max(1, Math.ceil(count / CATALOG_PAGE_SIZE));
 }
 
 async function showServices(
   admin: Admin,
-  chatId: number,
+  view: CardView,
   platformId: string,
   page: number
 ) {
-  const { data, error } = await admin
-    .from("services")
-    .select("id, name, offers!inner(id)")
-    .eq("platform_id", platformId)
-    .eq("is_active", true)
-    .eq("offers.is_active", true)
-    .order("name");
+  const [{ data, error }, platformResult] = await Promise.all([
+    admin
+      .from("services")
+      .select("id, name, offers!inner(id)")
+      .eq("platform_id", platformId)
+      .eq("is_active", true)
+      .eq("offers.is_active", true)
+      .order("name"),
+    admin.from("platforms").select("name").eq("id", platformId).maybeSingle(),
+  ]);
   if (error) throw new Error(`Could not load services: ${error.message}`);
-  const keyboard = serviceKeyboard(
-    platformId,
-    (data || []).map((row) => ({ id: String(row.id), name: String(row.name) })),
-    page
-  );
+  const rows = (data || []).map((row) => ({ id: String(row.id), name: String(row.name) }));
+  const keyboard = serviceKeyboard(platformId, rows, page);
   if (!keyboard) {
-    await sendTelegramMessage(
-      chatId,
-      "That platform has no services right now. Send /order to choose another."
+    await present(
+      view,
+      htmlNotice("That platform has no services right now."),
+      menuKeyboard()
     );
     return;
   }
-  await sendTelegramMessage(chatId, keyboard.text, keyboard.keyboard);
+  const pages = pageCount(rows.length);
+  await present(
+    view,
+    serviceListCard(String(platformResult.data?.name || "Services"), Math.min(page, pages - 1) + 1, pages),
+    keyboard.keyboard
+  );
 }
 
 async function showOffers(
   admin: Admin,
-  chatId: number,
+  view: CardView,
   serviceId: string,
   page: number
 ) {
@@ -187,7 +301,7 @@ async function showOffers(
     .maybeSingle();
   if (serviceError) throw new Error(`Could not load service: ${serviceError.message}`);
   if (!service) {
-    await sendTelegramMessage(chatId, "That service is no longer available. Send /order to start again.");
+    await present(view, htmlNotice("That service is no longer available."), menuKeyboard());
     return;
   }
   const { data, error } = await admin
@@ -198,80 +312,118 @@ async function showOffers(
     .order("rate_kobo")
     .limit(200);
   if (error) throw new Error(`Could not load offers: ${error.message}`);
-  const keyboard = offerKeyboard(
-    String(service.platform_id),
-    serviceId,
-    data || [],
-    page
-  );
+  const rows = data || [];
+  const keyboard = offerKeyboard(String(service.platform_id), serviceId, rows, page);
   if (!keyboard) {
-    await sendTelegramMessage(chatId, "That service has no options right now. Send /order to choose another.");
+    await present(view, htmlNotice("That service has no options right now."), menuKeyboard());
     return;
   }
-  await sendTelegramMessage(chatId, keyboard.text, keyboard.keyboard);
+  const pages = pageCount(rows.length);
+  await present(
+    view,
+    offerListCard(String(service.name), Math.min(page, pages - 1) + 1, pages),
+    keyboard.keyboard
+  );
+}
+
+async function showBalance(admin: Admin, view: CardView, userId: string, pending: boolean) {
+  const balance = await walletKobo(admin, userId);
+  await present(
+    view,
+    balanceMessage(balance),
+    homeKeyboard({ webAppUrl: null, pendingConfirm: pending })
+  );
+}
+
+async function showOrders(admin: Admin, view: CardView, userId: string, pending: boolean) {
+  const { data, error } = await admin
+    .from("orders")
+    .select("id, status, quantity, amount_kobo, created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(5);
+  if (error) throw new Error(`Could not load recent orders: ${error.message}`);
+  await present(
+    view,
+    ordersCard(
+      (data || []).map((order) => ({
+        id: String(order.id),
+        status: String(order.status),
+        quantity: Number(order.quantity) || 0,
+        amountKobo: Number(order.amount_kobo) || 0,
+        createdAt: typeof order.created_at === "string" ? order.created_at : null,
+      }))
+    ),
+    homeKeyboard({ webAppUrl: null, pendingConfirm: pending })
+  );
 }
 
 async function handleLink(
   admin: Admin,
-  chatId: number,
+  view: CardView,
   telegramUserId: string,
   username: string | undefined,
   code: string
 ) {
   if (!isLinkCode(code)) {
-    await sendTelegramMessage(
-      chatId,
-      "That link code is not valid. Generate a new one from the Telegram page in your Galago dashboard, then send /start followed by the code."
+    await present(
+      view,
+      htmlNotice(
+        "That link code is not valid. Generate a new one from the Telegram page in your Galago dashboard, then send /start followed by the code."
+      ),
+      welcomeKeyboard(dashboardTelegramLink()).inline_keyboard.length
+        ? welcomeKeyboard(dashboardTelegramLink())
+        : undefined
     );
     return;
   }
-  // Service role only. anon and authenticated cannot execute link_telegram_account.
   const { data, error } = await admin.rpc("link_telegram_account", {
     p_token_hash: hashLinkCode(code),
     p_telegram_user_id: telegramUserId,
-    p_chat_id: String(chatId),
+    p_chat_id: String(view.chatId),
     p_username: username || null,
   });
   if (error) throw new Error(`Could not link Telegram account: ${error.message}`);
   const result = (data || {}) as { ok?: boolean; code?: string };
   if (result.ok) {
     await saveState(admin, telegramUserId, {});
-    const already = result.code === "already_linked_same";
-    await sendTelegramMessage(
-      chatId,
-      already
-        ? "This chat is already connected to your Galago account. Use /balance or /order."
-        : "Your Telegram account is now linked to Galago. Use /balance to check your wallet or /order to place a marketplace order."
-    );
+    const account = await loadAccount(admin, telegramUserId, String(view.chatId));
+    if (account) {
+      await showHome(admin, view, account.user_id, false);
+      return;
+    }
+    await present(view, "<b>You're connected to Galago.</b>\nSend /menu for your wallet.");
     return;
   }
   if (result.code === "telegram_already_linked") {
-    await sendTelegramMessage(
-      chatId,
-      "This Telegram account is already linked to another Galago account. Contact Galago support if you need help."
+    await present(
+      view,
+      htmlNotice(
+        "This Telegram account is already linked to another Galago account. Contact Galago support if you need help."
+      )
     );
     return;
   }
-  const existing = await loadAccount(admin, telegramUserId, String(chatId));
-  await sendTelegramMessage(
-    chatId,
-    existing
-      ? "This chat is already connected to Galago. Use /balance or /order. Generate a new code only if you want to move the connection."
-      : "That link code is invalid, expired, or already used. Generate a new code from your Galago dashboard."
+  const existing = await loadAccount(admin, telegramUserId, String(view.chatId));
+  if (existing) {
+    await showHome(admin, view, existing.user_id, false);
+    return;
+  }
+  await present(
+    view,
+    htmlNotice(
+      "That link code is invalid, expired, or already used. Generate a new code from your Galago dashboard."
+    )
   );
 }
 
-async function cancelFlow(admin: Admin, chatId: number, telegramUserId: string) {
+async function cancelFlow(admin: Admin, view: CardView, telegramUserId: string) {
   const state = await getState(admin, telegramUserId);
-  const account = await loadAccount(admin, telegramUserId, String(chatId));
+  const account = await loadAccount(admin, telegramUserId, String(view.chatId));
   let released = false;
   let alreadySent = false;
 
-  if (
-    account &&
-    state.idempotency_key &&
-    UUID_TEXT.test(state.idempotency_key)
-  ) {
+  if (account && state.idempotency_key && UUID_TEXT.test(state.idempotency_key)) {
     const { data: order, error } = await admin
       .from("orders")
       .select("id, status, provider_order_id, metadata")
@@ -288,9 +440,10 @@ async function cancelFlow(admin: Admin, chatId: number, telegramUserId: string) 
     if (state.step === "submitting" && order && !order.provider_order_id) {
       const claimAt = Date.parse(typeof claimValue === "string" ? claimValue : "");
       if (Number.isFinite(claimAt) && Date.now() - claimAt < 120_000) {
-        await sendTelegramMessage(
-          chatId,
-          "That order is being placed. Wait for the result before cancelling."
+        await present(
+          view,
+          htmlNotice("That order is being placed. Wait for the result before cancelling."),
+          confirmKeyboard()
         );
         return;
       }
@@ -313,38 +466,40 @@ async function cancelFlow(admin: Admin, chatId: number, telegramUserId: string) 
   }
 
   await saveState(admin, telegramUserId, {});
-  if (released) {
-    await sendTelegramMessage(
-      chatId,
-      "Order cancelled. The held amount is back in your wallet."
-    );
-    return;
-  }
-  if (alreadySent) {
-    await sendTelegramMessage(
-      chatId,
-      "That order was already sent for delivery, so the wallet hold stays. Track it with /orders."
-    );
-    return;
-  }
-  await sendTelegramMessage(chatId, "Order flow cancelled. No wallet funds were used.");
+  const text = released
+    ? "<b>Order cancelled</b>\nThe held amount is back in your wallet."
+    : alreadySent
+      ? "<b>Already sent</b>\nThat order was already sent for delivery, so the wallet hold stays. Track it with /orders."
+      : "<b>Cancelled</b>\nNo wallet funds were used.";
+  await present(viewFor(view.chatId, view.messageId), text, menuKeyboard());
 }
 
-async function requireAccount(admin: Admin, chatId: number, telegramUserId: string) {
-  const account = await loadAccount(admin, telegramUserId, String(chatId));
+async function requireAccount(admin: Admin, view: CardView, telegramUserId: string) {
+  const account = await loadAccount(admin, telegramUserId, String(view.chatId));
   if (!account) {
-    await sendTelegramMessage(
-      chatId,
-      "Link your Galago account first. Open the Telegram page in your dashboard, generate a one-time code, then send /start followed by the code."
-    );
+    await showWelcome(view);
     return null;
   }
   return account;
 }
 
+async function beginOrder(admin: Admin, view: CardView, telegramUserId: string) {
+  const current = await getState(admin, telegramUserId);
+  if (isPending(current)) {
+    await present(
+      view,
+      "<b>Order waiting</b>\nUse the Confirm button, or send /cancel.",
+      confirmKeyboard()
+    );
+    return;
+  }
+  await saveState(admin, telegramUserId, {});
+  await showPlatforms(admin, view, 0);
+}
+
 async function handleCommand(
   admin: Admin,
-  chatId: number,
+  view: CardView,
   telegramUserId: string,
   username: string | undefined,
   name: string,
@@ -352,143 +507,198 @@ async function handleCommand(
 ) {
   if (name === "start") {
     if (argument) {
-      await handleLink(admin, chatId, telegramUserId, username, argument);
+      await handleLink(admin, view, telegramUserId, username, argument);
       return;
     }
-    const account = await loadAccount(admin, telegramUserId, String(chatId));
-    await sendTelegramMessage(chatId, welcomeMessage(Boolean(account)));
+    const account = await loadAccount(admin, telegramUserId, String(view.chatId));
+    if (!account) {
+      await showWelcome(view);
+      return;
+    }
+    const state = await getState(admin, telegramUserId);
+    await showHome(admin, view, account.user_id, isPending(state));
+    return;
+  }
+  if (name === "menu") {
+    const account = await loadAccount(admin, telegramUserId, String(view.chatId));
+    if (!account) {
+      await showWelcome(view);
+      return;
+    }
+    const state = await getState(admin, telegramUserId);
+    if (!isPending(state) && state.action) await saveState(admin, telegramUserId, {});
+    await showHome(admin, view, account.user_id, isPending(state));
     return;
   }
   if (name === "link") {
-    await handleLink(admin, chatId, telegramUserId, username, argument);
+    await handleLink(admin, view, telegramUserId, username, argument);
     return;
   }
   if (name === "help") {
-    await sendTelegramMessage(chatId, helpMessage());
+    await present(view, helpMessage(), menuKeyboard());
     return;
   }
   if (name === "services") {
-    await sendTelegramMessage(chatId, servicesMessage());
+    await present(view, servicesMessage(), menuKeyboard());
     return;
   }
   if (name === "cancel") {
-    await cancelFlow(admin, chatId, telegramUserId);
+    await cancelFlow(admin, view, telegramUserId);
     return;
   }
 
-  const account = await requireAccount(admin, chatId, telegramUserId);
+  const account = await requireAccount(admin, view, telegramUserId);
   if (!account) return;
 
   if (name === "balance") {
-    const { data, error } = await admin
-      .from("wallets")
-      .select("balance_kobo")
-      .eq("user_id", account.user_id)
-      .maybeSingle();
-    if (error) throw new Error(`Could not load wallet balance: ${error.message}`);
-    await sendTelegramMessage(chatId, balanceMessage(Number(data?.balance_kobo) || 0));
+    const state = await getState(admin, telegramUserId);
+    await showBalance(admin, view, account.user_id, isPending(state));
     return;
   }
 
   if (name === "orders") {
-    const { data, error } = await admin
-      .from("orders")
-      .select("id, status, quantity, amount_kobo")
-      .eq("user_id", account.user_id)
-      .order("created_at", { ascending: false })
-      .limit(5);
-    if (error) throw new Error(`Could not load recent orders: ${error.message}`);
-    if (!data?.length) {
-      await sendTelegramMessage(chatId, "You have no marketplace orders yet. Send /order to browse services.");
-      return;
-    }
-    await sendTelegramMessage(
-      chatId,
-      `Your recent marketplace orders:\n${data
-        .map(
-          (order) =>
-            `${String(order.id).slice(0, 8)} · ${plainText(String(order.status), 24)} · ${order.quantity} units · ${formatNairaKobo(Number(order.amount_kobo) || 0)}`
-        )
-        .join("\n")}`
-    );
+    const state = await getState(admin, telegramUserId);
+    await showOrders(admin, view, account.user_id, isPending(state));
     return;
   }
 
   if (name === "order") {
-    const current = await getState(admin, telegramUserId);
-    if (current.step === "confirm" || current.step === "submitting") {
-      await sendTelegramMessage(
-        chatId,
-        "You already have an order waiting. Use the Confirm button, or send /cancel."
-      );
-      return;
-    }
-    await saveState(admin, telegramUserId, {});
-    await showPlatforms(admin, chatId, 0);
+    await beginOrder(admin, view, telegramUserId);
     return;
   }
 
-  await sendTelegramMessage(chatId, "I didn't recognize that. Send /help to see what I can do.");
+  await present(view, htmlNotice("I didn't recognize that. Send /help to see what I can do."));
 }
 
-async function handleQuantity(
-  admin: Admin,
-  chatId: number,
-  telegramUserId: string,
-  state: ChatState,
-  text: string
-) {
-  const quantity = parseQuantity(text);
-  if (!quantity || !state.offer_id || !UUID_TEXT.test(state.offer_id)) {
-    await sendTelegramMessage(chatId, "Enter a whole number quantity for the selected option, or send /cancel.");
-    return;
-  }
-  const { data: offer, error } = await admin
+async function loadActiveOffer(admin: Admin, offerId: string) {
+  const { data, error } = await admin
     .from("offers")
-    .select("min_qty, max_qty, rate_kobo, name, is_active")
-    .eq("id", state.offer_id)
+    .select("id, name, rate_kobo, min_qty, max_qty, service_id, is_active")
+    .eq("id", offerId)
     .eq("is_active", true)
     .maybeSingle();
-  if (error) throw new Error(`Could not validate offer: ${error.message}`);
-  if (!offer || quantity < offer.min_qty || quantity > offer.max_qty) {
-    await sendTelegramMessage(
-      chatId,
-      offer
-        ? `Quantity must be between ${offer.min_qty} and ${offer.max_qty}. Send /cancel to stop.`
-        : "That option is no longer available. Send /order to choose another."
-    );
-    if (!offer) await saveState(admin, telegramUserId, {});
+  if (error) throw new Error(`Could not load offer: ${error.message}`);
+  if (!data) return null;
+  const serviceId = typeof data.service_id === "string" ? data.service_id.toLowerCase() : "";
+  return {
+    id: String(data.id),
+    name: String(data.name || "Order"),
+    rate_kobo: data.rate_kobo as number | string,
+    min_qty: Number(data.min_qty),
+    max_qty: Number(data.max_qty),
+    service_id: UUID_TEXT.test(serviceId) ? serviceId : undefined,
+  };
+}
+
+async function showQuantity(
+  admin: Admin,
+  view: CardView,
+  telegramUserId: string,
+  state: ChatState
+) {
+  if (!state.offer_id || !UUID_TEXT.test(state.offer_id)) {
+    await saveState(admin, telegramUserId, {});
+    await present(view, htmlNotice("That order expired. Send /order to start again."), menuKeyboard());
     return;
   }
-  await saveState(admin, telegramUserId, {
+  const offer = await loadActiveOffer(admin, state.offer_id);
+  if (!offer) {
+    await saveState(admin, telegramUserId, {});
+    await present(view, htmlNotice("That option is no longer available. Send /order to choose another."), menuKeyboard());
+    return;
+  }
+  const next: ChatState = {
     ...state,
-    offer_name: plainText(String(offer.name || state.offer_name || "Order"), 200),
+    action: "marketplace_order",
+    step: "quantity",
+    offer_id: offer.id,
+    offer_name: plainText(offer.name, 200),
     rate_kobo: String(offer.rate_kobo),
+    service_id: offer.service_id,
+    quantity: undefined,
+    target_link: undefined,
+    preview_kobo: undefined,
+  };
+  const back = offer.service_id ? `sv:${offer.service_id}:0` : "np:0";
+  await renderFlow(
+    admin,
+    telegramUserId,
+    next,
+    view,
+    quantityCard({
+      name: offer.name,
+      rateKobo: offer.rate_kobo,
+      min: offer.min_qty,
+      max: offer.max_qty,
+    }),
+    quantityKeyboard(offer.min_qty, offer.max_qty, back)
+  );
+}
+
+async function applyQuantity(
+  admin: Admin,
+  view: CardView,
+  telegramUserId: string,
+  state: ChatState,
+  quantity: number
+) {
+  if (!state.offer_id || !UUID_TEXT.test(state.offer_id)) {
+    await present(view, htmlNotice("Enter a whole number quantity for the selected option, or send /cancel."), menuKeyboard());
+    return;
+  }
+  const offer = await loadActiveOffer(admin, state.offer_id);
+  if (!offer || quantity < offer.min_qty || quantity > offer.max_qty) {
+    if (!offer) {
+      await saveState(admin, telegramUserId, {});
+      await present(view, htmlNotice("That option is no longer available. Send /order to choose another."), menuKeyboard());
+      return;
+    }
+    await present(
+      viewFor(view.chatId, view.messageId, state),
+      htmlNotice(`Quantity must be between ${offer.min_qty} and ${offer.max_qty}.`),
+      quantityKeyboard(offer.min_qty, offer.max_qty, offer.service_id ? `sv:${offer.service_id}:0` : "np:0")
+    );
+    return;
+  }
+  const next: ChatState = {
+    ...state,
+    action: "marketplace_order",
+    offer_name: plainText(offer.name, 200),
+    rate_kobo: String(offer.rate_kobo),
+    service_id: offer.service_id,
     quantity,
     step: "target",
-  });
-  await sendTelegramMessage(
-    chatId,
-    "Send the target URL for this order. It must start with http:// or https://. Send /cancel to stop."
+  };
+  await renderFlow(
+    admin,
+    telegramUserId,
+    next,
+    viewFor(view.chatId, view.messageId, state),
+    targetCard({ name: offer.name, quantity }),
+    targetKeyboard()
   );
 }
 
 async function handleTarget(
   admin: Admin,
-  chatId: number,
+  view: CardView,
   telegramUserId: string,
   state: ChatState,
   text: string
 ) {
   const link = validateTargetLink(text);
   if (!link.ok) {
-    await sendTelegramMessage(chatId, `${link.error}. Send /cancel to stop.`);
+    await present(
+      viewFor(view.chatId, view.messageId, state),
+      htmlNotice(`${link.error}. Send /cancel to stop.`),
+      targetKeyboard()
+    );
     return;
   }
   const total = orderHoldKobo(state.rate_kobo, state.quantity || 0);
   if (!total || !state.offer_name || !state.quantity) {
     await saveState(admin, telegramUserId, {});
-    await sendTelegramMessage(chatId, "That order expired. Send /order to start again.");
+    await present(view, htmlNotice("That order expired. Send /order to start again."), menuKeyboard());
     return;
   }
   const nextState: ChatState = {
@@ -497,9 +707,11 @@ async function handleTarget(
     preview_kobo: total,
     step: "confirm",
   };
-  await saveState(admin, telegramUserId, nextState);
-  await sendTelegramMessage(
-    chatId,
+  await renderFlow(
+    admin,
+    telegramUserId,
+    nextState,
+    viewFor(view.chatId, view.messageId, state),
     confirmOrderMessage({
       name: state.offer_name,
       quantity: state.quantity,
@@ -517,14 +729,15 @@ async function handleMessage(
   text: string,
   chatType: string
 ) {
+  const view: CardView = { chatId };
   if (!privateChat(chatType, chatId, telegramUser.id)) {
-    await sendTelegramMessage(chatId, "For account security, use Galago in a private chat.");
+    await present(view, htmlNotice("For account security, use Galago in a private chat."));
     return;
   }
   const telegramUserId = String(telegramUser.id);
   const limit = rateLimit(`telegram:${telegramUserId}`, 30, 60_000);
   if (!limit.ok) {
-    await sendTelegramMessage(chatId, "Slow down a moment, then try that again.");
+    await present(view, htmlNotice("Slow down a moment, then try that again."));
     return;
   }
 
@@ -532,7 +745,7 @@ async function handleMessage(
   if (command) {
     await handleCommand(
       admin,
-      chatId,
+      view,
       telegramUserId,
       telegramUser.username,
       command.name,
@@ -544,37 +757,46 @@ async function handleMessage(
   const state = await getState(admin, telegramUserId);
   if (state.action !== "marketplace_order") {
     const reply = informationalReply(text);
-    await sendTelegramMessage(
-      chatId,
-      reply || "I didn't recognize that. Send /help to see what I can do."
+    await present(
+      view,
+      htmlNotice(reply || "I didn't recognize that. Send /help to see what I can do.")
     );
     return;
   }
 
-  const account = await requireAccount(admin, chatId, telegramUserId);
+  const account = await requireAccount(admin, view, telegramUserId);
   if (!account) return;
 
   if (state.step === "quantity") {
-    await handleQuantity(admin, chatId, telegramUserId, state, text);
+    const quantity = parseQuantity(text);
+    if (!quantity) {
+      await present(
+        viewFor(chatId, undefined, state),
+        htmlNotice("Enter a whole number quantity for the selected option, or send /cancel.")
+      );
+      return;
+    }
+    await applyQuantity(admin, view, telegramUserId, state, quantity);
     return;
   }
   if (state.step === "target") {
-    await handleTarget(admin, chatId, telegramUserId, state, text);
+    await handleTarget(admin, view, telegramUserId, state, text);
     return;
   }
   if (state.step === "confirm") {
-    await sendTelegramMessage(
-      chatId,
-      "Use the Confirm or Cancel buttons under the order summary, or send /cancel."
+    await present(
+      viewFor(chatId, undefined, state),
+      htmlNotice("Use the Confirm or Cancel buttons under the order summary, or send /cancel."),
+      confirmKeyboard()
     );
     return;
   }
-  await sendTelegramMessage(chatId, "Send /order to browse services, or /help to see commands.");
+  await present(view, htmlNotice("Send /order to browse services, or /help to see commands."), menuKeyboard());
 }
 
 async function placeFromState(
   admin: Admin,
-  chatId: number,
+  view: CardView,
   telegramUserId: string,
   userId: string,
   state: ChatState
@@ -589,24 +811,21 @@ async function placeFromState(
     !UUID_TEXT.test(state.idempotency_key) ||
     !state.target_link
   ) {
-    await sendTelegramMessage(chatId, "Order details expired. Start again with /order.");
+    await present(view, htmlNotice("Order details expired. Start again with /order."), menuKeyboard());
     return;
   }
 
-  const { data: offer, error } = await admin
-    .from("offers")
-    .select("id, name, rate_kobo, min_qty, max_qty")
-    .eq("id", state.offer_id)
-    .eq("is_active", true)
-    .maybeSingle();
-  if (error) throw new Error(`Could not refresh offer: ${error.message}`);
+  const offer = await loadActiveOffer(admin, state.offer_id);
   if (!offer || state.quantity < offer.min_qty || state.quantity > offer.max_qty) {
     await saveState(admin, telegramUserId, {});
-    await sendTelegramMessage(
-      chatId,
-      offer
-        ? `Quantity must be between ${offer.min_qty} and ${offer.max_qty}. Send /order to start again.`
-        : "That option is no longer available. Send /order to choose another."
+    await present(
+      view,
+      htmlNotice(
+        offer
+          ? `Quantity must be between ${offer.min_qty} and ${offer.max_qty}. Send /order to start again.`
+          : "That option is no longer available. Send /order to choose another."
+      ),
+      menuKeyboard()
     );
     return;
   }
@@ -614,21 +833,24 @@ async function placeFromState(
   const preview = orderHoldKobo(offer.rate_kobo, state.quantity);
   if (!preview) {
     await saveState(admin, telegramUserId, {});
-    await sendTelegramMessage(chatId, "That price is no longer valid. Send /order to start again.");
+    await present(view, htmlNotice("That price is no longer valid. Send /order to start again."), menuKeyboard());
     return;
   }
   if (state.preview_kobo != null && preview !== state.preview_kobo) {
-    await sendTelegramMessage(
-      chatId,
-      `The price changed. The new total held is ${formatNairaKobo(preview)}. Confirm again if you still want this order.`,
+    await renderFlow(
+      admin,
+      telegramUserId,
+      {
+        ...state,
+        offer_name: plainText(offer.name, 200),
+        rate_kobo: String(offer.rate_kobo),
+        preview_kobo: preview,
+        step: "confirm",
+      },
+      view,
+      priceChangedCard(preview),
       confirmKeyboard()
     );
-    await saveState(admin, telegramUserId, {
-      ...state,
-      offer_name: plainText(String(offer.name), 200),
-      rate_kobo: String(offer.rate_kobo),
-      preview_kobo: preview,
-    });
     return;
   }
 
@@ -642,40 +864,48 @@ async function placeFromState(
   });
 
   if (!placed.ok) {
-    await explainOrderFailure(admin, chatId, telegramUserId, state, placed);
+    await explainOrderFailure(admin, view, telegramUserId, state, placed);
     return;
   }
 
   if (placed.dispatch === "pending") {
-    await sendTelegramMessage(
-      chatId,
-      "That order is already being placed. If you don't get a confirmation shortly, tap Confirm again."
+    await present(
+      view,
+      htmlNotice("That order is already being placed. If you don't get a confirmation shortly, tap Confirm again."),
+      confirmKeyboard()
     );
     return;
   }
   if (placed.dispatch === "failed") {
     await saveState(admin, telegramUserId, { ...state, step: "confirm" });
-    await sendTelegramMessage(
-      chatId,
-      `Funds are held, but delivery did not start. Tap Confirm to try delivery again, or send /cancel to return the hold.\nOrder ID: ${placed.orderId.slice(0, 8)}\nAmount held: ${formatNairaKobo(placed.amountKobo)}`
+    await present(
+      view,
+      [
+        "<b>Delivery did not start</b>",
+        "Funds are held. Tap Confirm to try delivery again, or send /cancel to return the hold.",
+        `Order <code>${htmlText(placed.orderId, 8)}</code>`,
+        `Amount held <b>${escapeHtml(formatNairaKobo(placed.amountKobo))}</b>`,
+      ].join("\n"),
+      confirmKeyboard()
     );
     return;
   }
 
-  await sendTelegramMessage(
-    chatId,
+  await present(
+    view,
     placedOrderMessage({
       orderId: placed.orderId,
       amountKobo: placed.amountKobo,
       sentToProvider: placed.dispatch === "sent",
-    })
+    }),
+    menuKeyboard()
   );
   await saveState(admin, telegramUserId, {});
 }
 
 async function explainOrderFailure(
   admin: Admin,
-  chatId: number,
+  view: CardView,
   telegramUserId: string,
   state: ChatState,
   placed: Exclude<Awaited<ReturnType<typeof placeMarketplaceOrder>>, { ok: true }>
@@ -683,9 +913,10 @@ async function explainOrderFailure(
   switch (placed.code) {
     case "insufficient_balance":
       await saveState(admin, telegramUserId, { ...state, step: "confirm" });
-      await sendTelegramMessage(
-        chatId,
-        `Insufficient wallet balance. This order needs ${formatNairaKobo(placed.needKobo)} and you have ${formatNairaKobo(placed.balanceKobo)}. Fund your Galago wallet, then tap Confirm again.`
+      await present(
+        view,
+        insufficientBalanceCard(placed.needKobo, placed.balanceKobo),
+        confirmKeyboard()
       );
       return;
     case "invalid_quantity":
@@ -696,11 +927,13 @@ async function explainOrderFailure(
         preview_kobo: undefined,
         target_link: undefined,
       });
-      await sendTelegramMessage(
-        chatId,
-        placed.minQty != null && placed.maxQty != null
-          ? `Quantity must be between ${placed.minQty} and ${placed.maxQty}. Send the quantity again, or /cancel.`
-          : "That quantity is no longer valid. Send a new quantity, or /cancel."
+      await present(
+        view,
+        htmlNotice(
+          placed.minQty != null && placed.maxQty != null
+            ? `Quantity must be between ${placed.minQty} and ${placed.maxQty}. Send the quantity again, or /cancel.`
+            : "That quantity is no longer valid. Send a new quantity, or /cancel."
+        )
       );
       return;
     case "invalid_target":
@@ -710,16 +943,16 @@ async function explainOrderFailure(
         target_link: undefined,
         preview_kobo: undefined,
       });
-      await sendTelegramMessage(chatId, `${placed.error}. Send a new target URL, or /cancel.`);
+      await present(view, htmlNotice(`${placed.error}. Send a new target URL, or /cancel.`), targetKeyboard());
       return;
     case "offer_not_found":
       await saveState(admin, telegramUserId, {});
-      await sendTelegramMessage(chatId, "That option is no longer available. Send /order to choose another.");
+      await present(view, htmlNotice("That option is no longer available. Send /order to choose another."), menuKeyboard());
       return;
     case "invalid_request":
     case "rejected":
       await saveState(admin, telegramUserId, {});
-      await sendTelegramMessage(chatId, "Could not place this order. Send /order to try again.");
+      await present(view, htmlNotice("Could not place this order. Send /order to try again."), menuKeyboard());
       return;
     default: {
       const _exhaustive: never = placed;
@@ -730,50 +963,66 @@ async function explainOrderFailure(
 
 async function selectOffer(
   admin: Admin,
-  chatId: number,
+  view: CardView,
   telegramUserId: string,
   offerId: string
 ) {
-  const { data: offer, error } = await admin
-    .from("offers")
-    .select("id, name, rate_kobo, min_qty, max_qty")
-    .eq("id", offerId)
-    .eq("is_active", true)
-    .maybeSingle();
-  if (error) throw new Error(`Could not load selected offer: ${error.message}`);
-  if (!offer) {
-    await sendTelegramMessage(chatId, "That option is no longer available. Send /order to see current services.");
+  const current = await getState(admin, telegramUserId);
+  if (isPending(current)) {
+    await present(
+      view,
+      "<b>Order waiting</b>\nUse the Confirm button, or send /cancel.",
+      confirmKeyboard()
+    );
     return;
   }
-  const name = plainText(String(offer.name), 200);
-  await saveState(admin, telegramUserId, {
-    action: "marketplace_order",
-    step: "quantity",
-    offer_id: offer.id,
-    offer_name: name,
-    rate_kobo: String(offer.rate_kobo),
-    idempotency_key: randomUUID(),
-  });
-  await sendTelegramMessage(
-    chatId,
-    `${name} is ${formatUnitNaira(offer.rate_kobo)} per unit. The order total is rounded up to the next kobo. Send a whole number from ${offer.min_qty} to ${offer.max_qty}, or /cancel.`
+  const offer = await loadActiveOffer(admin, offerId);
+  if (!offer) {
+    await present(view, htmlNotice("That option is no longer available."), menuKeyboard());
+    return;
+  }
+  await showQuantity(
+    admin,
+    view,
+    telegramUserId,
+    {
+      action: "marketplace_order",
+      step: "quantity",
+      offer_id: offer.id,
+      offer_name: plainText(offer.name, 200),
+      rate_kobo: String(offer.rate_kobo),
+      service_id: offer.service_id,
+      idempotency_key: randomUUID(),
+      card_message_id: view.messageId,
+    }
   );
 }
 
 async function handleCatalog(
   admin: Admin,
-  chatId: number,
-  action: Exclude<CatalogCallback, { type: "confirm" } | { type: "cancel" } | { type: "offer" } | { type: "unknown" }>
+  view: CardView,
+  telegramUserId: string,
+  action: Extract<CatalogCallback, { type: "platforms" | "platform" | "service" }>
 ) {
+  const state = await getState(admin, telegramUserId);
+  if (isPending(state)) {
+    await present(
+      view,
+      "<b>Order waiting</b>\nFinish it with Confirm, or send /cancel.",
+      confirmKeyboard()
+    );
+    return;
+  }
+  if (state.action) await saveState(admin, telegramUserId, {});
   switch (action.type) {
     case "platforms":
-      await showPlatforms(admin, chatId, action.page);
+      await showPlatforms(admin, view, action.page);
       return;
     case "platform":
-      await showServices(admin, chatId, action.id, action.page);
+      await showServices(admin, view, action.id, action.page);
       return;
     case "service":
-      await showOffers(admin, chatId, action.id, action.page);
+      await showOffers(admin, view, action.id, action.page);
       return;
     default: {
       const _exhaustive: never = action;
@@ -788,8 +1037,10 @@ async function handleCallback(
   telegramUser: TelegramUser,
   chatId: number,
   chatType: string,
-  data: string
+  data: string,
+  messageId?: number
 ) {
+  const view: CardView = { chatId, messageId };
   if (!privateChat(chatType, chatId, telegramUser.id)) {
     await answerTelegramCallback(callbackId, "Use the bot in a private chat.");
     return;
@@ -801,36 +1052,115 @@ async function handleCallback(
     return;
   }
 
-  const account = await loadAccount(admin, telegramUserId, String(chatId));
-  if (!account) {
-    await answerTelegramCallback(callbackId, "Link your Galago account first.");
+  const action = parseCallback(data);
+  if (action.type === "unknown") {
+    await answerTelegramCallback(callbackId, "This action is no longer available.");
     return;
   }
 
-  const action = parseCallback(data);
+  const account = await loadAccount(admin, telegramUserId, String(chatId));
+  if (!account && action.type !== "home") {
+    await answerTelegramCallback(callbackId, "Link your Galago account first.");
+    await showWelcome(view);
+    return;
+  }
+
   switch (action.type) {
+    case "home":
+      await answerTelegramCallback(callbackId);
+      if (!account) {
+        await showWelcome(view);
+        return;
+      }
+      {
+        const state = await getState(admin, telegramUserId);
+        if (!isPending(state) && state.action) await saveState(admin, telegramUserId, {});
+        await showHome(admin, view, account.user_id, isPending(state));
+      }
+      return;
+    case "balance":
+      await answerTelegramCallback(callbackId);
+      if (!account) return;
+      await showBalance(
+        admin,
+        view,
+        account.user_id,
+        isPending(await getState(admin, telegramUserId))
+      );
+      return;
+    case "orders":
+      await answerTelegramCallback(callbackId);
+      if (!account) return;
+      await showOrders(
+        admin,
+        view,
+        account.user_id,
+        isPending(await getState(admin, telegramUserId))
+      );
+      return;
+    case "services":
+      await answerTelegramCallback(callbackId);
+      await present(
+        view,
+        servicesMessage(),
+        homeKeyboard({
+          webAppUrl: null,
+          pendingConfirm: account
+            ? isPending(await getState(admin, telegramUserId))
+            : false,
+        })
+      );
+      return;
     case "confirm": {
       await answerTelegramCallback(callbackId, "Placing your order…");
+      if (!account) return;
       const state = await getState(admin, telegramUserId);
-      await placeFromState(admin, chatId, telegramUserId, account.user_id, state);
+      await placeFromState(admin, view, telegramUserId, account.user_id, state);
       return;
     }
     case "cancel":
       await answerTelegramCallback(callbackId, "Cancelled");
-      await cancelFlow(admin, chatId, telegramUserId);
+      await cancelFlow(admin, view, telegramUserId);
       return;
     case "offer":
       await answerTelegramCallback(callbackId);
-      await selectOffer(admin, chatId, telegramUserId, action.id);
+      if (!account) return;
+      await selectOffer(admin, view, telegramUserId, action.id);
+      return;
+    case "quantity":
+      await answerTelegramCallback(callbackId);
+      if (!account) return;
+      {
+        const state = await getState(admin, telegramUserId);
+        if (state.step !== "quantity") {
+          await present(view, htmlNotice("Choose an option again with /order."), menuKeyboard());
+          return;
+        }
+        await applyQuantity(admin, view, telegramUserId, state, action.quantity);
+      }
+      return;
+    case "back_quantity":
+      await answerTelegramCallback(callbackId);
+      if (!account) return;
+      {
+        const state = await getState(admin, telegramUserId);
+        if (state.step === "submitting") {
+          await present(view, htmlNotice("That order is being placed. Wait for the result."));
+          return;
+        }
+        if (!state.offer_id) {
+          await showPlatforms(admin, view, 0);
+          return;
+        }
+        await showQuantity(admin, view, telegramUserId, state);
+      }
       return;
     case "platforms":
     case "platform":
     case "service":
       await answerTelegramCallback(callbackId);
-      await handleCatalog(admin, chatId, action);
-      return;
-    case "unknown":
-      await answerTelegramCallback(callbackId, "This action is no longer available.");
+      if (!account) return;
+      await handleCatalog(admin, view, telegramUserId, action);
       return;
     default: {
       const _exhaustive: never = action;
@@ -877,7 +1207,8 @@ export async function POST(request: NextRequest) {
           query.from,
           query.message.chat.id,
           query.message.chat.type,
-          query.data
+          query.data,
+          query.message.message_id
         );
       }
     }
