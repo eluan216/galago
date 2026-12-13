@@ -81,28 +81,69 @@ settings, not in source files or `NEXT_PUBLIC_*` variables.
 
 ### Telegram bot
 
-Create the bot with Telegram's `@BotFather`, then configure `TELEGRAM_BOT_TOKEN`,
-`TELEGRAM_WEBHOOK_SECRET`, and `NEXT_PUBLIC_APP_URL` in the deployment
-environment. Apply `supabase/migrations/20261120140000_telegram_bot.sql` through
-the established database migration workflow. After deploying, register the
-webhook at `https://<your-domain>/api/telegram/webhook` using Telegram's
-`setWebhook` method and the same webhook secret. Keep the bot token and webhook
-secret private.
+Create the bot with Telegram's `@BotFather`, then set `TELEGRAM_BOT_TOKEN`,
+`TELEGRAM_WEBHOOK_SECRET`, `NEXT_PUBLIC_APP_URL`, and
+`NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` (without `@`) in the deployment environment.
+The webhook secret is 1–256 characters and may contain only letters, digits,
+underscores, and hyphens. Apply `supabase/migrations/20261120140000_telegram_bot.sql`
+and `supabase/migrations/20261213120000_telegram_bot_hardening.sql` through the
+established database migration workflow. Keep the bot token and webhook secret
+private.
 
-For example, with those environment variables available in your shell:
+Telegram is available in the dashboard unless
+`NEXT_PUBLIC_FEATURE_TELEGRAM=false`. Linking, balance, and orders use the
+service-role Supabase client. `link_telegram_account` is not executable by
+`anon` or `authenticated`.
+
+After the app is deployed, register the webhook, commands, and profile text
+from a shell that has those variables:
+
+```bash
+npm run telegram:register
+```
+
+That calls `setWebhook` (`secret_token`, updates `message` and
+`callback_query`), `setMyCommands`, `setMyDescription`, and
+`setMyShortDescription`. The same `setWebhook` call without the script:
 
 ```bash
 curl --fail-with-body -X POST \
   "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
-  -d "url=${NEXT_PUBLIC_APP_URL}/api/telegram/webhook" \
-  -d "secret_token=${TELEGRAM_WEBHOOK_SECRET}"
+  -H "Content-Type: application/json" \
+  -d "{\"url\":\"${NEXT_PUBLIC_APP_URL}/api/telegram/webhook\",\"secret_token\":\"${TELEGRAM_WEBHOOK_SECRET}\",\"allowed_updates\":[\"message\",\"callback_query\"]}"
 ```
 
-Users connect their Telegram identity from **Dashboard → Telegram** with an
-expiring, one-use code. The bot supports account balance, recent marketplace
-orders, placing marketplace orders, and product information. Purchases for
-airtime, bills, and eSIM plans continue through their existing dashboard
-purchase flows.
+Users connect from **Dashboard → Telegram**. The page creates a one-time code
+and a `https://t.me/<bot>?start=<code>` link. The bot accepts `/start <code>`
+(and `/link <code>`). It can show the Naira wallet balance, list recent
+marketplace orders, and place marketplace orders. Airtime, bills, and eSIM
+purchases stay on the website.
+
+BotFather About (short description):
+
+```
+Check your Galago Naira wallet and place marketplace orders in Telegram.
+```
+
+BotFather description:
+
+```
+Galago on Telegram. Link this bot from your Galago dashboard with a one-time code, then check your Naira wallet balance and place marketplace orders in a private chat.
+
+Airtime, data, and bill payments stay on the Galago website. This bot will never ask for your password or card details.
+```
+
+BotFather commands (`command - description`):
+
+```
+start - Link your account or see how to begin
+help - Show what this bot can do
+balance - Check your Naira wallet balance
+order - Place a marketplace order
+orders - See your recent marketplace orders
+services - See which Galago services you can use
+cancel - Cancel the order you are placing
+```
 
 ## Provider setup
 
@@ -186,6 +227,7 @@ npm run build
 | `/dashboard` | User overview |
 | `/dashboard/wallet` | Wallet funding, balance, and ledger |
 | `/dashboard/orders` | Marketplace order history |
+| `/dashboard/telegram` | Link the Telegram bot |
 | `/dashboard/orders/new` | Create an eligible marketplace order |
 | `/dashboard/bills` | VTpass catalogue, verification, purchases, and status |
 | `/dashboard/esim` | eSIM destinations, packages, orders, and profiles |

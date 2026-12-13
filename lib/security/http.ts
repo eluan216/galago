@@ -36,16 +36,22 @@ export function validateTargetLink(raw: unknown): {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     return { ok: false, error: "Target link must use http or https" };
   }
-  const host = parsed.hostname.toLowerCase();
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: "Target link host is not allowed" };
+  }
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
   if (
     host === "localhost" ||
     host.endsWith(".local") ||
+    host.endsWith(".localhost") ||
     host === "0.0.0.0" ||
     host.startsWith("127.") ||
     host.startsWith("10.") ||
     host.startsWith("192.168.") ||
+    host.startsWith("169.254.") ||
     /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
     host === "::1" ||
+    host === "[::1]" ||
     host === "metadata.google.internal"
   ) {
     return { ok: false, error: "Target link host is not allowed" };

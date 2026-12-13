@@ -9,14 +9,19 @@ import {
   translate,
 } from "@/lib/dashboard-language";
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
+import { featureTelegramEnabled } from "@/lib/product-flags";
 
-const menuLinks = [
+const menuLinks: Array<[string, string]> = [
   ["/dashboard", "Overview"],
   ["/dashboard/wallet", "Wallet"],
   ["/dashboard/bills", "Bills"],
   ["/dashboard/esim", "eSIM"],
   ["/dashboard/orders", "Orders"],
-] as const;
+];
+
+if (featureTelegramEnabled()) {
+  menuLinks.push(["/dashboard/telegram", "Telegram"]);
+}
 
 function initials(fullName: string | null, email?: string | null) {
   const source = (fullName || email || "G").trim();
