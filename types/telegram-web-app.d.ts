@@ -1,0 +1,21 @@
+export {};
+
+declare global {
+  interface Window {
+    Telegram?: {
+      WebApp?: {
+        initData: string;
+        ready: () => void;
+        expand: () => void;
+        colorScheme?: "light" | "dark";
+        themeParams?: { bg_color?: string };
+        setHeaderColor?: (color: string) => void;
+        setBackgroundColor?: (color: string) => void;
+        openLink?: (url: string) => void;
+        HapticFeedback?: { selectionChanged?: () => void };
+        onEvent?: (event: string, handler: () => void) => void;
+        offEvent?: (event: string, handler: () => void) => void;
+      };
+    };
+  }
+}

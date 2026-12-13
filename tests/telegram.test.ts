@@ -13,6 +13,7 @@ import {
   balanceMessage,
   botFatherCommandLines,
   confirmOrderMessage,
+  extractLinkCode,
   formatNairaKobo,
   formatUnitNaira,
   hashLinkCode,
@@ -23,10 +24,14 @@ import {
   parseCommand,
   parseQuantity,
   telegramDeepLink,
+  telegramMiniAppUrl,
   webhookSecretsMatch,
 } from "../lib/telegram/bot";
+import { escapeHtml } from "../lib/telegram/cards";
 import {
   callbackDataFits,
+  homeKeyboard,
+  isCallbackButton,
   offerKeyboard,
   parseCallback,
   platformKeyboard,
@@ -34,6 +39,10 @@ import {
 } from "../lib/telegram/catalog";
 
 const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+const registerScript = readFileSync(
+  new URL("../scripts/register-telegram.ts", import.meta.url),
+  "utf8"
+);
 
 test("Telegram is live unless explicitly disabled, and eSIM stays opt-in", () => {
   const previousTelegram = process.env.NEXT_PUBLIC_FEATURE_TELEGRAM;
@@ -81,6 +90,9 @@ test("commands, link codes, and webhook secrets are strict", () => {
   assert.equal(parseQuantity("1000"), 1000);
   assert.equal(parseQuantity("1e2"), null);
   assert.equal(parseQuantity("01"), null);
+  assert.equal(parseQuantity("1000000000"), 1000000000);
+  assert.equal(parseQuantity("1000000001"), null);
+  assert.deepEqual(parseCallback("qn:1000"), { type: "quantity", quantity: 1000 });
 
   const code = randomBytes(32).toString("base64url");
   assert.equal(code.length, 43);
@@ -97,9 +109,12 @@ test("commands, link codes, and webhook secrets are strict", () => {
   assert.equal(TELEGRAM_DESCRIPTION.length <= 512, true);
   for (const command of TELEGRAM_COMMANDS) {
     assert.match(command.command, /^[a-z0-9_]{1,32}$/);
-    assert.equal(command.description.length >= 3 && command.description.length <= 256, true);
+    assert.equal(command.description.length >= 3 && command.description.length <= 22, true);
     assert.equal(helpMessage().includes(`/${command.command}`), true);
   }
+  assert.equal(extractLinkCode(`/start ${code}`), code);
+  assert.equal(extractLinkCode(code), code);
+  assert.equal(extractLinkCode("not-a-code"), null);
 });
 
 test("catalog keyboards round-trip through callback data within Telegram limits", () => {
@@ -131,9 +146,13 @@ test("catalog keyboards round-trip through callback data within Telegram limits"
   ];
   for (const button of callbacks) {
     assert.equal(button.text.length <= 64, true);
+    assert.equal(isCallbackButton(button), true);
+    if (!isCallbackButton(button)) continue;
     assert.equal(callbackDataFits(button.callback_data), true);
     assert.notEqual(parseCallback(button.callback_data).type, "unknown");
   }
+  assert.equal(platforms.keyboard.inline_keyboard[0]?.length, 2);
+  assert.equal(platforms.keyboard.inline_keyboard[0]?.[0]?.text.includes("Instagram"), true);
   assert.equal(parseCallback(`of:${offerId}`).type, "offer");
   assert.equal(parseCallback(`offer:${offerId}`).type, "offer");
   assert.equal(parseCallback("confirm_order").type, "confirm");
@@ -141,10 +160,20 @@ test("catalog keyboards round-trip through callback data within Telegram limits"
   assert.deepEqual(parseCallback("np:1"), { type: "platforms", page: 1 });
 });
 
-test("outgoing Telegram messages stay plain text", () => {
+test("outgoing Telegram cards use escaped HTML", () => {
   const payload = telegramMessagePayload(1, "Review https://example.com/a_b");
-  assert.equal("parse_mode" in payload, false);
+  assert.equal(payload.parse_mode, "HTML");
   assert.equal(payload.disable_web_page_preview, true);
+  assert.equal(escapeHtml(`<b>x</b> & "y"`), "&lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot;");
+  const review = confirmOrderMessage({
+    name: "<script>",
+    quantity: 1000,
+    target: "https://example.com/?a=1&b=2",
+    totalKobo: 666,
+  });
+  assert.equal(review.includes("<script>"), false);
+  assert.equal(review.includes("&amp;"), true);
+  assert.equal(review.includes("<b>Review order</b>"), true);
 });
 
 test("target links reject credentials and link-local hosts", () => {
@@ -162,6 +191,56 @@ test("provider dispatch claims do not double-send a fresh or in-flight order", (
   assert.equal(dispatchPlan(null, new Date(1_000).toISOString(), 130_000), "reclaim");
 });
 
+test("platform grids are two columns, popular-first, and keep compact pager controls", () => {
+  const rows = [
+    { id: "deezer", name: "Deezer" },
+    { id: "audiomack", name: "Audiomack" },
+    { id: "instagram", name: "Instagram" },
+    { id: "tiktok", name: "TikTok" },
+    { id: "youtube", name: "YouTube" },
+    { id: "x-twitter", name: "X (Twitter)" },
+    { id: "facebook", name: "Facebook" },
+    { id: "spotify", name: "Spotify" },
+    { id: "telegram", name: "Telegram" },
+  ];
+  const first = platformKeyboard(rows, 0);
+  const second = platformKeyboard(rows, 1);
+  assert.ok(first && second);
+  const firstLabels = first.keyboard.inline_keyboard.flat().map((button) => button.text);
+  const secondLabels = second.keyboard.inline_keyboard.flat().map((button) => button.text);
+  assert.equal(first.keyboard.inline_keyboard[0]?.length, 2);
+  assert.equal(firstLabels[0]?.includes("Instagram"), true);
+  assert.equal(firstLabels[1]?.includes("TikTok"), true);
+  assert.equal(firstLabels.includes("◀ Prev"), true);
+  assert.equal(firstLabels.includes("1/2"), true);
+  assert.equal(firstLabels.includes("Next ▶"), true);
+  assert.equal(firstLabels.includes("🏠 Menu"), true);
+  assert.equal(firstLabels.includes("✖ Cancel"), true);
+  assert.equal(firstLabels.includes("← Back"), true);
+  assert.equal(firstLabels.some((label) => label.includes("Deezer")), false);
+  assert.equal(secondLabels.some((label) => label.includes("Deezer")), true);
+  assert.equal(secondLabels.includes("2/2"), true);
+  for (const button of [...first.keyboard.inline_keyboard, ...second.keyboard.inline_keyboard].flat()) {
+    assert.equal(isCallbackButton(button), true);
+    if (!isCallbackButton(button)) continue;
+    assert.equal(callbackDataFits(button.callback_data), true);
+    assert.notEqual(parseCallback(button.callback_data).type, "unknown");
+  }
+});
+
+test("home menu can launch the Mini App over https", () => {
+  const previous = process.env.NEXT_PUBLIC_APP_URL;
+  process.env.NEXT_PUBLIC_APP_URL = "https://galago.example";
+  const keyboard = homeKeyboard({ webAppUrl: telegramMiniAppUrl(), pendingConfirm: false });
+  const launch = keyboard.inline_keyboard.flat().find((button) => "web_app" in button);
+  assert.ok(launch && "web_app" in launch);
+  assert.equal(launch.web_app.url, "https://galago.example/telegram-app");
+  assert.equal(launch.text, "✨ Open Galago App");
+  process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+  assert.equal(telegramMiniAppUrl(), null);
+  restoreEnv("NEXT_PUBLIC_APP_URL", previous);
+});
+
 test("README documents the BotFather profile and command list", () => {
   assert.equal(readme.includes(TELEGRAM_SHORT_DESCRIPTION), true);
   assert.equal(readme.includes(TELEGRAM_DESCRIPTION), true);
@@ -169,6 +248,9 @@ test("README documents the BotFather profile and command list", () => {
     assert.equal(readme.includes(line), true, line);
   }
   assert.equal(readme.includes("npm run telegram:register"), true);
+  assert.equal(registerScript.includes("setChatMenuButton"), true);
+  assert.equal(registerScript.includes("/telegram-app"), true);
+  assert.equal(registerScript.includes("setMyCommands"), true);
 });
 
 test("deep links only use a safe bot username and a real link code", () => {

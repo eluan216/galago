@@ -103,8 +103,10 @@ npm run telegram:register
 ```
 
 That calls `setWebhook` (`secret_token`, updates `message` and
-`callback_query`), `setMyCommands`, `setMyDescription`, and
-`setMyShortDescription`. The same `setWebhook` call without the script:
+`callback_query`), `setMyCommands`, `setMyDescription`,
+`setMyShortDescription`, and `setChatMenuButton`. The menu button opens
+`${NEXT_PUBLIC_APP_URL}/telegram-app` when that URL is https. The same
+`setWebhook` call without the script:
 
 ```bash
 curl --fail-with-body -X POST \
@@ -136,13 +138,13 @@ Airtime, data, and bill payments stay on the Galago website. This bot will never
 BotFather commands (`command - description`):
 
 ```
-start - Link your account or see how to begin
-help - Show what this bot can do
-balance - Check your Naira wallet balance
-order - Place a marketplace order
-orders - See your recent marketplace orders
-services - See which Galago services you can use
-cancel - Cancel the order you are placing
+start - Open home menu
+help - Help & guide
+balance - Check wallet balance
+order - Place an order
+orders - Recent orders
+services - Available services
+cancel - Cancel current order
 ```
 
 ## Provider setup
@@ -228,6 +230,7 @@ npm run build
 | `/dashboard/wallet` | Wallet funding, balance, and ledger |
 | `/dashboard/orders` | Marketplace order history |
 | `/dashboard/telegram` | Link the Telegram bot |
+| `/telegram-app` | Telegram Mini App for wallet, orders, and marketplace checkout |
 | `/dashboard/orders/new` | Create an eligible marketplace order |
 | `/dashboard/bills` | VTpass catalogue, verification, purchases, and status |
 | `/dashboard/esim` | eSIM destinations, packages, orders, and profiles |
