@@ -9,15 +9,33 @@ type TelegramApiBody = {
 export function telegramMessagePayload(
   chatId: number,
   text: string,
-  replyMarkup?: unknown
+  replyMarkup?: unknown,
+  parseHtml = true
 ): Record<string, unknown> {
   return {
     chat_id: chatId,
-    text: clipText(text, 4096),
-    parse_mode: "HTML",
+    text: clipText(parseHtml ? text : telegramPlainText(text), 4096),
+    ...(parseHtml ? { parse_mode: "HTML" } : {}),
     disable_web_page_preview: true,
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   };
+}
+
+/** Tags Telegram's HTML parser accepts. Anything else makes the whole send fail. */
+const TELEGRAM_HTML_TAGS =
+  /<\/?(?:b|strong|i|em|u|ins|s|strike|del|code|pre|a|span|tg-spoiler|blockquote|tg-emoji)\b[^>]*>/gi;
+
+export function telegramPlainText(text: string): string {
+  return text
+    .replace(TELEGRAM_HTML_TAGS, "")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function isHtmlParseError(message: string): boolean {
+  return /can(?:'|’)t parse entities/i.test(message);
 }
 
 export async function callTelegram(
@@ -57,11 +75,21 @@ export async function sendTelegramMessage(
   text: string,
   replyMarkup?: unknown
 ): Promise<number | undefined> {
-  const result = await callTelegram(
-    "sendMessage",
-    telegramMessagePayload(chatId, text, replyMarkup)
-  );
-  return result.result?.message_id;
+  try {
+    const result = await callTelegram(
+      "sendMessage",
+      telegramMessagePayload(chatId, text, replyMarkup)
+    );
+    return result.result?.message_id;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (!isHtmlParseError(message)) throw error;
+    const result = await callTelegram(
+      "sendMessage",
+      telegramMessagePayload(chatId, text, replyMarkup, false)
+    );
+    return result.result?.message_id;
+  }
 }
 
 export async function editTelegramMessage(
@@ -70,15 +98,31 @@ export async function editTelegramMessage(
   text: string,
   replyMarkup?: unknown
 ): Promise<"edited" | "unchanged" | "failed"> {
-  try {
+  const attempt = async (parseHtml: boolean) => {
     await callTelegram("editMessageText", {
-      ...telegramMessagePayload(chatId, text, replyMarkup),
+      ...telegramMessagePayload(chatId, text, replyMarkup, parseHtml),
       message_id: messageId,
     });
+  };
+
+  try {
+    await attempt(true);
     return "edited";
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (/message is not modified/i.test(message)) return "unchanged";
+    if (isHtmlParseError(message)) {
+      try {
+        await attempt(false);
+        return "edited";
+      } catch (retryError) {
+        const retryMessage = retryError instanceof Error ? retryError.message : "";
+        if (/message is not modified/i.test(retryMessage)) return "unchanged";
+        console.error(`[telegram] editMessageText failed: ${retryMessage || message}`);
+        return "failed";
+      }
+    }
+    console.error(`[telegram] editMessageText failed: ${message}`);
     return "failed";
   }
 }

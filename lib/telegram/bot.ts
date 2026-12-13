@@ -79,14 +79,18 @@ export function dashboardTelegramLink(): string | null {
   }
 }
 
-/** HTTPS Mini App URL. Telegram rejects web_app buttons that are not https. */
+/**
+ * HTTPS URL opened by the inline button and the chat menu button.
+ * Telegram rejects web_app buttons that are not https. This is the real
+ * Galago site (`NEXT_PUBLIC_APP_URL`), not a separate Mini App path.
+ */
 export function telegramMiniAppUrl(): string | null {
   const base = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/$/, "");
   if (!base.startsWith("https://")) return null;
   try {
-    const url = new URL(`${base}/telegram-app`);
+    const url = new URL(base);
     if (url.username || url.password || url.protocol !== "https:") return null;
-    return url.toString();
+    return base;
   } catch {
     return null;
   }

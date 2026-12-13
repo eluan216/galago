@@ -1058,114 +1058,160 @@ async function handleCallback(
     return;
   }
 
-  const account = await loadAccount(admin, telegramUserId, String(chatId));
-  if (!account && action.type !== "home") {
-    await answerTelegramCallback(callbackId, "Link your Galago account first.");
-    await showWelcome(view);
-    return;
-  }
+  // Show the card before answering. An empty answerCallbackQuery closes the
+  // tap on iOS, and a later editMessageText of the home card (the one that
+  // also has the web_app button) never appears — the button looks dead.
+  let answered = false;
+  const reply = async (text?: string) => {
+    if (answered) return;
+    answered = true;
+    try {
+      await answerTelegramCallback(callbackId, text);
+    } catch (error) {
+      logServerError("telegram_callback_answer", error);
+    }
+  };
 
-  switch (action.type) {
-    case "home":
-      await answerTelegramCallback(callbackId);
-      if (!account) {
-        await showWelcome(view);
+  try {
+    const account = await loadAccount(admin, telegramUserId, String(chatId));
+    if (!account && action.type !== "home") {
+      await showWelcome(view);
+      await reply("Link your Galago account first.");
+      return;
+    }
+
+    switch (action.type) {
+      case "home":
+        if (!account) {
+          await showWelcome(view);
+          await reply();
+          return;
+        }
+        {
+          const state = await getState(admin, telegramUserId);
+          if (!isPending(state) && state.action) await saveState(admin, telegramUserId, {});
+          await showHome(admin, view, account.user_id, isPending(state));
+        }
+        await reply();
+        return;
+      case "balance":
+        if (!account) {
+          await reply("Link your Galago account first.");
+          return;
+        }
+        await showBalance(
+          admin,
+          view,
+          account.user_id,
+          isPending(await getState(admin, telegramUserId))
+        );
+        await reply();
+        return;
+      case "orders":
+        if (!account) {
+          await reply("Link your Galago account first.");
+          return;
+        }
+        await showOrders(
+          admin,
+          view,
+          account.user_id,
+          isPending(await getState(admin, telegramUserId))
+        );
+        await reply();
+        return;
+      case "services":
+        await present(
+          view,
+          servicesMessage(),
+          homeKeyboard({
+            webAppUrl: null,
+            pendingConfirm: account
+              ? isPending(await getState(admin, telegramUserId))
+              : false,
+          })
+        );
+        await reply();
+        return;
+      case "confirm": {
+        await reply("Placing your order…");
+        if (!account) return;
+        const state = await getState(admin, telegramUserId);
+        await placeFromState(admin, view, telegramUserId, account.user_id, state);
         return;
       }
-      {
-        const state = await getState(admin, telegramUserId);
-        if (!isPending(state) && state.action) await saveState(admin, telegramUserId, {});
-        await showHome(admin, view, account.user_id, isPending(state));
+      case "cancel":
+        await cancelFlow(admin, view, telegramUserId);
+        await reply("Cancelled");
+        return;
+      case "offer":
+        if (!account) {
+          await reply("Link your Galago account first.");
+          return;
+        }
+        await selectOffer(admin, view, telegramUserId, action.id);
+        await reply();
+        return;
+      case "quantity":
+        if (!account) {
+          await reply("Link your Galago account first.");
+          return;
+        }
+        {
+          const state = await getState(admin, telegramUserId);
+          if (state.step !== "quantity") {
+            await present(view, htmlNotice("Choose an option again with /order."), menuKeyboard());
+            await reply();
+            return;
+          }
+          await applyQuantity(admin, view, telegramUserId, state, action.quantity);
+        }
+        await reply();
+        return;
+      case "back_quantity":
+        if (!account) {
+          await reply("Link your Galago account first.");
+          return;
+        }
+        {
+          const state = await getState(admin, telegramUserId);
+          if (state.step === "submitting") {
+            await present(view, htmlNotice("That order is being placed. Wait for the result."));
+            await reply();
+            return;
+          }
+          if (!state.offer_id) {
+            await showPlatforms(admin, view, 0);
+            await reply();
+            return;
+          }
+          await showQuantity(admin, view, telegramUserId, state);
+        }
+        await reply();
+        return;
+      case "platforms":
+      case "platform":
+      case "service":
+        if (!account) {
+          await reply("Link your Galago account first.");
+          return;
+        }
+        await handleCatalog(admin, view, telegramUserId, action);
+        await reply();
+        return;
+      default: {
+        const _exhaustive: never = action;
+        await reply("This action is no longer available.");
+        return _exhaustive;
       }
-      return;
-    case "balance":
-      await answerTelegramCallback(callbackId);
-      if (!account) return;
-      await showBalance(
-        admin,
-        view,
-        account.user_id,
-        isPending(await getState(admin, telegramUserId))
-      );
-      return;
-    case "orders":
-      await answerTelegramCallback(callbackId);
-      if (!account) return;
-      await showOrders(
-        admin,
-        view,
-        account.user_id,
-        isPending(await getState(admin, telegramUserId))
-      );
-      return;
-    case "services":
-      await answerTelegramCallback(callbackId);
-      await present(
-        view,
-        servicesMessage(),
-        homeKeyboard({
-          webAppUrl: null,
-          pendingConfirm: account
-            ? isPending(await getState(admin, telegramUserId))
-            : false,
-        })
-      );
-      return;
-    case "confirm": {
-      await answerTelegramCallback(callbackId, "Placing your order…");
-      if (!account) return;
-      const state = await getState(admin, telegramUserId);
-      await placeFromState(admin, view, telegramUserId, account.user_id, state);
+    }
+  } catch (error) {
+    logServerError("telegram_callback", error);
+    if (!answered) {
+      await reply("Something went wrong. Try again.");
       return;
     }
-    case "cancel":
-      await answerTelegramCallback(callbackId, "Cancelled");
-      await cancelFlow(admin, view, telegramUserId);
-      return;
-    case "offer":
-      await answerTelegramCallback(callbackId);
-      if (!account) return;
-      await selectOffer(admin, view, telegramUserId, action.id);
-      return;
-    case "quantity":
-      await answerTelegramCallback(callbackId);
-      if (!account) return;
-      {
-        const state = await getState(admin, telegramUserId);
-        if (state.step !== "quantity") {
-          await present(view, htmlNotice("Choose an option again with /order."), menuKeyboard());
-          return;
-        }
-        await applyQuantity(admin, view, telegramUserId, state, action.quantity);
-      }
-      return;
-    case "back_quantity":
-      await answerTelegramCallback(callbackId);
-      if (!account) return;
-      {
-        const state = await getState(admin, telegramUserId);
-        if (state.step === "submitting") {
-          await present(view, htmlNotice("That order is being placed. Wait for the result."));
-          return;
-        }
-        if (!state.offer_id) {
-          await showPlatforms(admin, view, 0);
-          return;
-        }
-        await showQuantity(admin, view, telegramUserId, state);
-      }
-      return;
-    case "platforms":
-    case "platform":
-    case "service":
-      await answerTelegramCallback(callbackId);
-      if (!account) return;
-      await handleCatalog(admin, view, telegramUserId, action);
-      return;
-    default: {
-      const _exhaustive: never = action;
-      return _exhaustive;
-    }
+    throw error;
   }
 }
 
@@ -1199,7 +1245,7 @@ export async function POST(request: NextRequest) {
     } else if (update.callback_query?.id) {
       const query = update.callback_query;
       if (!query.from || !query.message?.chat || !query.data) {
-        await answerTelegramCallback(query.id);
+        await answerTelegramCallback(query.id, "This button is no longer available.");
       } else {
         await handleCallback(
           admin,
