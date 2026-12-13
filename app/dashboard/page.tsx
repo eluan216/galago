@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
 import { GalagoCard } from "@/components/GalagoCard";
+import { featureTelegramEnabled } from "@/lib/product-flags";
 
 function formatNaira(kobo: number) {
   return new Intl.NumberFormat("en-NG", {
@@ -61,6 +62,7 @@ export default async function DashboardPage() {
     user?.email ||
     "Galago user";
   const balance = wallet?.balance_kobo ?? 0;
+  const telegramLive = featureTelegramEnabled();
 
   const services = [
     {
@@ -103,12 +105,12 @@ export default async function DashboardPage() {
       href: "/dashboard/telegram",
       kicker: "Chat",
       title: "Telegram",
-      body: "Coming soon",
+      body: telegramLive ? "Wallet and marketplace orders" : "Coming soon",
       icon: "telegram",
       accent: "#0284c7",
-      live: false,
+      live: telegramLive,
     },
-  ] as const;
+  ];
 
   const liveCount = services.filter((s) => s.live).length;
 

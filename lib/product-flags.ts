@@ -1,7 +1,8 @@
 /**
  * Launch product surface flags.
  * Unfinished channels stay off the primary nav until proven live.
- * Set NEXT_PUBLIC_FEATURE_ESIM=true / NEXT_PUBLIC_FEATURE_TELEGRAM=true to surface them.
+ * Set NEXT_PUBLIC_FEATURE_ESIM=true to surface eSIM.
+ * Telegram is live unless NEXT_PUBLIC_FEATURE_TELEGRAM=false.
  */
 
 export function featureEsimEnabled() {
@@ -9,7 +10,7 @@ export function featureEsimEnabled() {
 }
 
 export function featureTelegramEnabled() {
-  return process.env.NEXT_PUBLIC_FEATURE_TELEGRAM === "true";
+  return process.env.NEXT_PUBLIC_FEATURE_TELEGRAM !== "false";
 }
 
 /** Demo credit UI — never show unless explicitly public-enabled (still API-blocked in prod). */
