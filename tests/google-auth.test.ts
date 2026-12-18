@@ -201,12 +201,16 @@ test("published headers match the GIS and Telegram policy", async () => {
 });
 
 test("auth pages share GoogleSignIn and do not call Supabase OAuth directly", () => {
-  for (const file of ["app/auth/signin/page.tsx", "app/auth/signup/page.tsx"]) {
-    const source = readFileSync(file, "utf8");
+  const signin = readFileSync("app/auth/signin/page.tsx", "utf8");
+  const signup = readFileSync("app/auth/signup/page.tsx", "utf8");
+  for (const source of [signin, signup]) {
     assert.match(source, /GoogleSignIn/);
     assert.doesNotMatch(source, /signInWithOAuth/);
     assert.doesNotMatch(source, /signInWithIdToken/);
   }
+  assert.match(signin, /mode="signin"/);
+  assert.match(signup, /mode="signup"/);
+  assert.match(signup, /Sign up with Google|mode="signup"/);
   const button = readFileSync("components/GoogleSignIn.tsx", "utf8");
   assert.match(button, /signInWithIdToken/);
   assert.match(button, /signInWithOAuth/);
