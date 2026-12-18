@@ -152,12 +152,13 @@ test("password reset helpers validate input and build the callback redirect", ()
   );
   assert.equal(normalizeAuthEmail("  Person@Example.COM "), "person@example.com");
   assert.equal(normalizeAuthEmail(12), "");
-  assert.deepEqual(validateNewPassword("secret1", "secret1"), {
+  assert.deepEqual(validateNewPassword("Galago#2026", "Galago#2026"), {
     ok: true,
-    password: "secret1",
+    password: "Galago#2026",
   });
   assert.equal(validateNewPassword("123", "123").ok, false);
-  assert.equal(validateNewPassword("secret1", "secret2").ok, false);
+  assert.equal(validateNewPassword("secret1", "secret1").ok, false);
+  assert.equal(validateNewPassword("Galago#2026", "Galago#2027").ok, false);
   assert.equal(validateNewPassword("", "").ok, false);
   assert.match(FORGOT_PASSWORD_SENT, /If an account exists/);
 });

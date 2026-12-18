@@ -4,12 +4,12 @@
  * offers at Owlet's rate + 10%. Throttled to once every 6 hours; safe to call
  * on every visit to the new-order page.
  *
- * Body { force: true } skips the TTL and rebuilds immediately (needed after
- * catalog classification changes).
+ * Body { force: true } skips the TTL. Only an admin session or admin secret
+ * may force a rebuild.
  *
  * GET /api/catalog/sync
  * Ops refresh: runs the same sync only while catalog_sync.refresh_requested_at
- * is set, then clears it.
+ * is set, then clears it. Requires cron or admin credentials.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -19,6 +19,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isOwletEnabled, owletServices } from "@/lib/providers/owlet";
 import { buildCatalogPlan } from "@/lib/providers/owlet-catalog";
 import { getUsdRates } from "@/lib/fx-rates";
+import { requireAdminRequest } from "@/lib/security/admin-session";
+import { isCronAuthorized } from "@/lib/security/cron";
+import { apiError, logServerError } from "@/lib/security/http";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 export const maxDuration = 60;
 
@@ -67,7 +71,7 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       return NextResponse.json(
         {
           error:
-            "Live catalogue is off. Set OWLET_API_KEY + OWLET_ENABLED=true.",
+            "Live catalogue is unavailable until Owlet is configured.",
         },
         { status: 503 }
       );
@@ -89,8 +93,6 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       .upsert(plan.platforms, { onConflict: "id" });
     if (platformError) throw platformError;
 
-    // New classification creates platform+action services. Deactivate old
-    // platform-only rows so the picker only shows actionable groups.
     if (force) {
       await admin
         .from("services")
@@ -147,12 +149,9 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       synced_at: new Date().toISOString(),
     });
   } catch (err) {
-    console.error("catalog sync:", err);
+    logServerError("catalog_sync", err);
     return NextResponse.json(
-      {
-        error: "Catalogue sync failed",
-        detail: err instanceof Error ? err.message : String(err),
-      },
+      { error: "Catalogue sync failed" },
       { status: 502 }
     );
   }
@@ -168,6 +167,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rl = rateLimit(`catalog_sync:${clientKey(req, user.id)}`, 10, 60_000);
+    if (!rl.ok) {
+      return apiError(429, "Too many requests", {
+        retry_after: rl.retryAfterSec,
+      });
+    }
+
     let force = false;
     try {
       const body = await req.json();
@@ -176,22 +182,33 @@ export async function POST(req: NextRequest) {
       force = false;
     }
 
+    if (
+      force &&
+      !(await requireAdminRequest({
+        userId: user.id,
+        adminSecretHeader: req.headers.get("x-galago-admin-secret"),
+      }))
+    ) {
+      force = false;
+    }
+
     return runSync(createAdminClient(), force);
   } catch (err) {
-    console.error("catalog sync:", err);
+    logServerError("catalog_sync", err);
     return NextResponse.json(
-      {
-        error: "Catalogue sync failed",
-        detail: err instanceof Error ? err.message : String(err),
-      },
+      { error: "Catalogue sync failed" },
       { status: 502 }
     );
   }
 }
 
 /** Ops/cron refresh — only while a refresh has been requested in the database. */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    if (!isCronAuthorized(req.headers)) {
+      return apiError(401, "Unauthorized");
+    }
+
     const admin = createAdminClient();
     const { data, error } = await admin
       .from("catalog_sync")
@@ -209,12 +226,9 @@ export async function GET() {
 
     return runSync(admin, true);
   } catch (err) {
-    console.error("catalog sync (requested):", err);
+    logServerError("catalog_sync_requested", err);
     return NextResponse.json(
-      {
-        error: "Catalogue sync failed",
-        detail: err instanceof Error ? err.message : String(err),
-      },
+      { error: "Catalogue sync failed" },
       { status: 502 }
     );
   }

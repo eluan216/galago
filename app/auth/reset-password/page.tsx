@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GalagoWordmark } from "@/components/logo";
-import { MIN_PASSWORD_LENGTH } from "@/lib/auth/email";
+import { PasswordChecklist } from "@/components/PasswordChecklist";
+import { checkPassword, MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 import { createClient } from "@/lib/supabase/client";
 
 type SessionState = "loading" | "ready" | "missing" | "config";
@@ -38,8 +39,9 @@ export default function ResetPasswordPage() {
     setLoading(true);
     setError(null);
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`);
+    const strong = checkPassword(password);
+    if (!strong.ok) {
+      setError(strong.error || "Choose a stronger password.");
       setLoading(false);
       return;
     }
@@ -138,9 +140,11 @@ export default function ResetPasswordPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     minLength={MIN_PASSWORD_LENGTH}
+                    autoComplete="new-password"
                     className="w-full bg-white/10 border border-white/25 rounded-xl px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:border-[var(--li)] transition"
                     placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                   />
+                  <PasswordChecklist password={password} />
                 </div>
 
                 <div>

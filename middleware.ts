@@ -11,6 +11,7 @@ export async function middleware(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const isDashboard = request.nextUrl.pathname.startsWith("/dashboard");
+  const isAdmin = request.nextUrl.pathname.startsWith("/admin");
   const isAuth =
     request.nextUrl.pathname.startsWith("/auth/signin") ||
     request.nextUrl.pathname.startsWith("/auth/signup") ||
@@ -21,7 +22,7 @@ export async function middleware(request: NextRequest) {
       "[middleware] Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY"
     );
     // Fail closed for dashboard when auth cannot be verified
-    if (isDashboard) {
+    if (isDashboard || isAdmin) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/auth/signin";
       redirectUrl.searchParams.set("next", request.nextUrl.pathname);
@@ -53,7 +54,7 @@ export async function middleware(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (isDashboard && !user) {
+    if ((isDashboard || isAdmin) && !user) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/auth/signin";
       redirectUrl.searchParams.set("next", request.nextUrl.pathname);
@@ -68,7 +69,7 @@ export async function middleware(request: NextRequest) {
   } catch (err) {
     console.error("[middleware] auth check failed:", err);
     // Fail closed for protected routes
-    if (isDashboard) {
+    if (isDashboard || isAdmin) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = "/auth/signin";
       redirectUrl.searchParams.set("next", request.nextUrl.pathname);
@@ -83,6 +84,8 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/dashboard/:path*",
+    "/admin",
+    "/admin/:path*",
     "/auth/signin",
     "/auth/signup",
     "/auth/forgot-password",

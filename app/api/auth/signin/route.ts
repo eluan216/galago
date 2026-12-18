@@ -30,11 +30,19 @@ export async function POST(req: NextRequest) {
   try {
     const res = NextResponse.json({ ok: true });
     const supabase = createRouteClient(req, res);
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
-    if (error) return apiError(400, error.message);
+    if (error) {
+      // Strengthened project policy can warn on an otherwise valid sign-in.
+      // Existing users must still get in with their current password.
+      const weak =
+        error.name === "AuthWeakPasswordError" ||
+        /weak.?password/i.test(error.message);
+      if (weak && data.session) return res;
+      return apiError(400, error.message);
+    }
     return res;
   } catch (err) {
     logServerError("auth/signin", err);

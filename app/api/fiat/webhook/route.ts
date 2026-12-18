@@ -54,18 +54,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    const userId = data.metadata?.user_id;
-    const amountKobo = data.metadata?.amount_kobo ?? data.amount;
-    if (!userId || !amountKobo || data.amount !== amountKobo) {
-      logServerError("fiat_webhook", "metadata mismatch");
-      return apiError(400, "Invalid metadata");
+    const admin = createAdminClient();
+    const { data: deposit } = await admin
+      .from("fiat_deposits")
+      .select("user_id, amount_kobo, status")
+      .eq("provider", "paystack")
+      .eq("reference", reference)
+      .maybeSingle();
+    if (!deposit) {
+      logServerError("fiat_webhook", "unknown reference");
+      return apiError(400, "Unknown payment reference");
+    }
+    if (data.amount !== deposit.amount_kobo) {
+      logServerError("fiat_webhook", "amount mismatch");
+      return apiError(400, "Amount mismatch");
     }
 
-    const admin = createAdminClient();
     const credited = await creditFiatDeposit(admin, {
       reference,
-      userId,
-      amountKobo,
+      userId: deposit.user_id,
+      amountKobo: deposit.amount_kobo,
       paidAt: data.paid_at,
       channel: data.channel,
     });

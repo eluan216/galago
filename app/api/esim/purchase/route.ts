@@ -13,6 +13,8 @@ import { providerPriceToNgnKobo } from "@/lib/esim-pricing";
 import { PROVIDER_MARKUP_PERCENT } from "@/lib/markups";
 import { isOrderOutcomeUnknown, isProfileReady } from "@/lib/esim-lifecycle";
 import { getUsdRates } from "@/lib/fx-rates";
+import { isEsimAccessConfigured } from "@/lib/ops/vendor-status";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -57,6 +59,20 @@ export async function POST(request: NextRequest) {
     } = await (await createClient()).auth.getUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = rateLimit(`esim_purchase:${clientKey(request, user.id)}`, 8, 60_000);
+    if (!rl.ok) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+    if (!isEsimAccessConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "eSIM purchases are unavailable until eSIM Access is configured. No wallet debit was made.",
+        },
+        { status: 503 }
+      );
     }
 
     if (process.env.ESIM_ACCESS_PURCHASES_ENABLED !== "true") {
@@ -302,7 +318,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("eSIM purchase error:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not complete eSIM purchase" },
+      { error: "Could not complete eSIM purchase" },
       { status: error instanceof EsimAccessError ? 502 : 500 }
     );
   }

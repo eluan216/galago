@@ -3,7 +3,7 @@
 import { NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isOwletEnabled, owletBalance } from "@/lib/providers/owlet";
-import { requireAdmin } from "@/lib/security/admin";
+import { requireAdminRequest } from "@/lib/security/admin-session";
 import { apiError, logServerError } from "@/lib/security/http";
 import { NextResponse } from "next/server";
 
@@ -15,10 +15,10 @@ export async function GET(req: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (
-      !requireAdmin({
+      !(await requireAdminRequest({
         userId: user?.id,
         adminSecretHeader: req.headers.get("x-galago-admin-secret"),
-      })
+      }))
     ) {
       return apiError(403, "Forbidden");
     }

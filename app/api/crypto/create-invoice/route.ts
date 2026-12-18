@@ -10,6 +10,7 @@ import { createNowPaymentsInvoice } from "@/lib/crypto/nowpayments";
 import { findPayOption, MIN_USD_DEPOSIT } from "@/lib/crypto/currencies";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimit } from "@/lib/security/rate-limit";
+import { isNowPaymentsConfigured } from "@/lib/ops/vendor-status";
 
 function ngnRate(): number {
   const r = Number(
@@ -21,10 +22,13 @@ function ngnRate(): number {
 export async function POST(req: NextRequest) {
   try {
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return apiError(500, "Server misconfigured");
+      return apiError(503, "Wallet funding is temporarily unavailable.");
     }
-    if (!process.env.NOWPAYMENTS_API_KEY) {
-      return apiError(500, "Server misconfigured");
+    if (!isNowPaymentsConfigured()) {
+      return apiError(
+        503,
+        "Crypto deposits are unavailable until NOWPayments is configured. No invoice was created."
+      );
     }
 
     const supabase = await createClient();
@@ -49,7 +53,7 @@ export async function POST(req: NextRequest) {
       amountUsd = Number(body.amount_ngn) / ngnRate();
     }
 
-    if (!amountUsd || Number.isNaN(amountUsd) || amountUsd < MIN_USD_DEPOSIT) {
+    if (!Number.isFinite(amountUsd) || amountUsd < MIN_USD_DEPOSIT) {
       return apiError(
         400,
         `Minimum deposit is $${MIN_USD_DEPOSIT} USD equivalent`

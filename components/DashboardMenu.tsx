@@ -17,6 +17,7 @@ const menuLinks: Array<[string, string]> = [
   ["/dashboard/bills", "Bills"],
   ["/dashboard/esim", "eSIM"],
   ["/dashboard/orders", "Orders"],
+  ["/dashboard/account", "Account"],
 ];
 
 if (featureTelegramEnabled()) {

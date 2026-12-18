@@ -1,13 +1,15 @@
 /**
  * GET /api/admin/orders/stuck
  * Held marketplace orders that never reached the provider.
- * Auth: x-galago-admin-secret or an ADMIN_USER_IDS session.
+ * Auth: x-galago-admin-secret, a bootstrap ADMIN_USER_IDS session, or
+ * a signed-in user whose profiles.role is admin.
  */
 
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 import { loadStuckHeldOrders } from "@/lib/ops/stuck-orders";
-import { isAdminSecret, requireAdmin } from "@/lib/security/admin";
+import { isAdminSecret } from "@/lib/security/admin";
+import { requireAdminRequest } from "@/lib/security/admin-session";
 import { apiError, logServerError } from "@/lib/security/http";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -37,7 +39,7 @@ export async function GET(req: NextRequest) {
   try {
     const secret = req.headers.get("x-galago-admin-secret");
     const userId = isAdminSecret(secret) ? null : await sessionUserId(req);
-    if (!requireAdmin({ userId, adminSecretHeader: secret })) {
+    if (!(await requireAdminRequest({ userId, adminSecretHeader: secret }))) {
       return apiError(403, "Forbidden");
     }
 

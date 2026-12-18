@@ -15,6 +15,8 @@ import {
   type VtpassResponse,
 } from "@/lib/vtpass";
 import { withMarkupKobo } from "@/lib/markups";
+import { isVtpassConfigured } from "@/lib/ops/vendor-status";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -45,6 +47,20 @@ export async function POST(request: NextRequest) {
     } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = rateLimit(`vtpass_purchase:${clientKey(request, user.id)}`, 12, 60_000);
+    if (!rl.ok) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+    if (!isVtpassConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "Bill purchases are unavailable until VTpass is configured. No wallet debit was made.",
+        },
+        { status: 503 }
+      );
     }
 
     if (

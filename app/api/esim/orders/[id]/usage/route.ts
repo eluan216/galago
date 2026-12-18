@@ -60,7 +60,7 @@ export async function GET(
   } catch (error) {
     console.error("eSIM usage query error:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not load eSIM usage" },
+      { error: "Could not load eSIM usage" },
       { status: 502 }
     );
   }

@@ -5,6 +5,11 @@
  */
 
 import { safeNextPath } from "@/lib/auth/google";
+import {
+  MIN_PASSWORD_LENGTH,
+  passwordsMatch,
+  validateStrongPassword,
+} from "@/lib/auth/password";
 
 export const EMAIL_AUTH_TYPES = [
   "signup",
@@ -20,7 +25,7 @@ export type EmailAuthType = (typeof EMAIL_AUTH_TYPES)[number];
 export const RESET_PASSWORD_PATH = "/auth/reset-password";
 export const FORGOT_PASSWORD_PATH = "/auth/forgot-password";
 export const DEFAULT_AUTH_NEXT_PATH = "/dashboard";
-export const MIN_PASSWORD_LENGTH = 6;
+export { MIN_PASSWORD_LENGTH };
 
 export const FORGOT_PASSWORD_SENT =
   "If an account exists for that email, we sent a reset link.";
@@ -147,16 +152,12 @@ export function validateNewPassword(
   if (!password || !confirmPassword) {
     return { ok: false, error: "Enter and confirm your new password." };
   }
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return {
-      ok: false,
-      error: `Use at least ${MIN_PASSWORD_LENGTH} characters.`,
-    };
-  }
-  if (password !== confirmPassword) {
+  const strong = validateStrongPassword(password);
+  if (!strong.ok) return strong;
+  if (!passwordsMatch(password, confirmPassword)) {
     return { ok: false, error: "Passwords do not match." };
   }
-  return { ok: true, password };
+  return { ok: true, password: strong.password };
 }
 
 /** Documented token_hash callback URL for a Supabase email template. */

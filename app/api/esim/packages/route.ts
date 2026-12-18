@@ -5,6 +5,7 @@ import {
 } from "@/lib/esimaccess";
 import { providerPriceToNgnKobo } from "@/lib/esim-pricing";
 import { getUsdRates } from "@/lib/fx-rates";
+import { isEsimAccessConfigured } from "@/lib/ops/vendor-status";
 
 export const runtime = "nodejs";
 
@@ -15,6 +16,12 @@ export async function GET(request: NextRequest) {
     } = await (await createClient()).auth.getUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!isEsimAccessConfigured()) {
+      return NextResponse.json(
+        { error: "eSIM packages are unavailable until eSIM Access is configured." },
+        { status: 503 }
+      );
     }
 
     const locationCode = request.nextUrl.searchParams.get("locationCode") || "";
@@ -41,7 +48,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("eSIM packages error:", error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Could not load eSIM packages" },
+      { error: "Could not load eSIM packages" },
       { status: 502 }
     );
   }
