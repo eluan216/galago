@@ -3,15 +3,15 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { safeNextPath } from "@/lib/auth/google";
 import { GalagoWordmark } from "@/components/logo";
-import { GoogleButton } from "@/components/GoogleButton";
+import { GoogleSignIn } from "@/components/GoogleSignIn";
 import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
 
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/dashboard";
+  const next = safeNextPath(searchParams.get("next"));
   const authError = searchParams.get("error");
 
   const [email, setEmail] = useState("");
@@ -65,21 +65,6 @@ function SignInForm() {
     router.refresh();
   }
 
-  async function handleGoogle() {
-    try {
-      const supabase = createClient();
-      await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
-          queryParams: { access_type: "offline", prompt: "consent" },
-        },
-      });
-    } catch {
-      setError("Platform setup is incomplete. Contact the administrator.");
-    }
-  }
-
   return (
     <div className="glass-panel p-8">
       {error && (
@@ -88,7 +73,7 @@ function SignInForm() {
         </div>
       )}
 
-      <GoogleButton onClick={handleGoogle} label="Sign in with Google" />
+      <GoogleSignIn mode="signin" nextPath={next} onError={setError} />
 
       <div className="my-6 flex items-center gap-3">
         <div className="flex-1 h-px bg-white/20" />

@@ -4,15 +4,18 @@
 export function GoogleButton({
   onClick,
   label = "Continue with Google",
+  disabled = false,
 }: {
   onClick: () => void;
   label?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
       type="button"
-      className="w-full flex items-center justify-center gap-2.5 border-2 border-white/40 bg-white text-[var(--ink)] py-3 rounded-full font-extrabold text-[13px] uppercase tracking-wide hover:bg-[var(--li)] hover:border-[var(--ink)] transition"
+      disabled={disabled}
+      className="w-full flex items-center justify-center gap-2.5 border-2 border-white/40 bg-white text-[var(--ink)] py-3 rounded-full font-extrabold text-[13px] uppercase tracking-wide hover:bg-[var(--li)] hover:border-[var(--ink)] transition disabled:cursor-default disabled:opacity-60 disabled:hover:bg-white disabled:hover:border-white/40"
     >
       <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
         <path
