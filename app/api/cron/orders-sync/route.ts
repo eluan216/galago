@@ -1,40 +1,71 @@
 /**
  * GET /api/cron/orders-sync
  * Bulk-poll provider status for open marketplace orders and settle/release.
+ * Also reports orders still held with no provider dispatch past
+ * STUCK_HELD_MINUTES (default 15). Optional Resend / Telegram alerts never
+ * block the sync.
  * Auth: Authorization: Bearer <CRON_SECRET> or x-galago-admin-secret.
  * Vercel Cron sends Authorization: Bearer <CRON_SECRET> when configured.
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyStuckHeldOrders, type StuckOrderAlertResult } from "@/lib/ops/alerts";
+import {
+  emptyStuckHeldReport,
+  loadStuckHeldOrders,
+  type StuckHeldReport,
+} from "@/lib/ops/stuck-orders";
 import {
   isOwletEnabled,
   mapOwletStatus,
   owletOrderStatus,
 } from "@/lib/providers/owlet";
-import { isAdminSecret } from "@/lib/security/admin";
+import { isCronAuthorized } from "@/lib/security/cron";
 import { apiError, logServerError } from "@/lib/security/http";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export const maxDuration = 60;
+export const dynamic = "force-dynamic";
 
-function authorized(req: NextRequest) {
-  const auth = req.headers.get("authorization");
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && auth === `Bearer ${cronSecret}`) return true;
-  if (isAdminSecret(req.headers.get("x-galago-admin-secret"))) return true;
-  // Vercel Cron invokes with CRON_SECRET when set on the project
-  if (cronSecret && req.headers.get("x-vercel-cron") === "1") return true;
-  return false;
+function logStuckHeld(report: StuckHeldReport) {
+  if (report.count === 0) return;
+  console.warn(
+    `[stuck_held_orders] ${report.count} held without provider dispatch (threshold ${report.threshold_minutes}m): ${report.orders
+      .map((order) => order.id)
+      .join(", ")}`
+  );
 }
 
 export async function GET(req: NextRequest) {
   try {
-    if (!authorized(req)) return apiError(401, "Unauthorized");
-    if (!isOwletEnabled()) {
-      return NextResponse.json({ ok: true, skipped: true, reason: "owlet_off" });
-    }
+    if (!isCronAuthorized(req.headers)) return apiError(401, "Unauthorized");
 
     const admin = createAdminClient();
+    let stuck: StuckHeldReport = emptyStuckHeldReport();
+    let alert: StuckOrderAlertResult = { email: "skipped", telegram: "skipped" };
+    try {
+      stuck = await loadStuckHeldOrders(admin);
+      logStuckHeld(stuck);
+      alert = await notifyStuckHeldOrders(stuck.orders, {
+        thresholdMinutes: stuck.threshold_minutes,
+      });
+    } catch (error) {
+      logServerError("cron_stuck_held", error);
+      // Keep provider sync running when the held-order check cannot be read.
+      stuck = { ...emptyStuckHeldReport(), ok: false, count: 0, orders: [] };
+      alert = { email: "skipped", telegram: "skipped" };
+    }
+
+    if (!isOwletEnabled()) {
+      return NextResponse.json({
+        ok: true,
+        skipped: true,
+        reason: "owlet_off",
+        stuck_held: stuck,
+        alert,
+      });
+    }
+
     const { data: open, error } = await admin
       .from("orders")
       .select("id, user_id, status, quantity, provider_order_id")
@@ -45,7 +76,10 @@ export async function GET(req: NextRequest) {
 
     if (error) {
       logServerError("cron_orders_list", error);
-      return apiError(500, "Failed to list orders");
+      return apiError(500, "Failed to list orders", {
+        stuck_held: stuck,
+        alert,
+      });
     }
 
     const results: Array<Record<string, unknown>> = [];
@@ -120,6 +154,8 @@ export async function GET(req: NextRequest) {
       ok: true,
       scanned: (open || []).length,
       results,
+      stuck_held: stuck,
+      alert,
     });
   } catch (err) {
     logServerError("cron_orders_sync", err);
