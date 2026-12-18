@@ -75,9 +75,35 @@ never commit `.env.local`, provider credentials, or service-role keys.
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token from BotFather; server-side only |
 | `TELEGRAM_WEBHOOK_SECRET` | Random webhook secret configured with Telegram's `setWebhook` |
 | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Optional bot username without `@`, for dashboard links |
+| `CRON_SECRET` | Bearer secret for `GET /api/cron/orders-sync`. Required in production |
+| `ADMIN_API_SECRET` | Value for the `x-galago-admin-secret` header on ops routes |
+| `ADMIN_USER_IDS` | Optional comma-separated user ids that may call ops routes while signed in |
+| `STUCK_HELD_MINUTES` | Age before a held order with no provider dispatch is reported. Default `15` |
+| `RESEND_API_KEY` | Optional. Sends the stuck-order email when set |
+| `OPS_ALERT_EMAIL` | Optional stuck-order recipient. Defaults to `support@galagong.com` |
+| `OPS_ALERT_FROM` | Optional Resend sender. Defaults to `Galago <support@galagong.com>` |
+| `TELEGRAM_ADMIN_CHAT_ID` | Optional Telegram chat id for the same stuck-order alert |
 
 Set production secrets in your hosting provider's environment-variable
 settings, not in source files or `NEXT_PUBLIC_*` variables.
+
+`CRON_SECRET` and `ADMIN_API_SECRET` are required on Vercel Production.
+Vercel Cron calls `/api/cron/orders-sync` on the schedule in `vercel.json`
+(`0 2 * * *`, once a day) and sends `Authorization: Bearer <CRON_SECRET>`
+only when `CRON_SECRET` is set. Without that secret the route returns 401,
+so provider sync and stuck-order alerts do not run. The same route accepts
+`x-galago-admin-secret`.
+
+Orders that stay `held` with no `provider_order_id` for at least
+`STUCK_HELD_MINUTES` are included in the cron JSON as `stuck_held` and are
+logged. `GET /api/admin/orders/stuck` lists them for an operator
+(`x-galago-admin-secret` or a signed-in id in `ADMIN_USER_IDS`). When
+`RESEND_API_KEY` or both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_CHAT_ID`
+are set, the cron also sends one ops alert. Missing alert settings are
+skipped. A failed alert does not fail the sync. The committed cron schedule
+is daily, so a 15-minute threshold is evaluated when that job runs; call the
+admin route to inspect sooner, or shorten the Vercel schedule on a plan that
+allows it.
 
 ### Telegram bot
 
