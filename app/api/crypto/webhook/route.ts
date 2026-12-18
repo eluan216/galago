@@ -5,15 +5,9 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyNowPaymentsIPN } from "@/lib/crypto/nowpayments";
-
-function getServiceClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-}
+import { logServerError } from "@/lib/security/http";
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,17 +28,17 @@ export async function POST(req: NextRequest) {
       actually_paid,
     } = body;
 
-    if (!order_id) {
+    if (!order_id || typeof order_id !== "string") {
       return NextResponse.json({ error: "Missing order_id" }, { status: 400 });
     }
 
-    const supabase = getServiceClient();
+    const supabase = createAdminClient();
 
     const { data: deposit } = await supabase
       .from("crypto_deposits")
       .select("*")
       .eq("id", order_id)
-      .single();
+      .maybeSingle();
 
     if (!deposit) {
       return NextResponse.json({ error: "Deposit not found" }, { status: 404 });
@@ -63,7 +57,6 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Soft check: invoice was priced in USD; reject wildly wrong price_amount if present
       const meta = (deposit.metadata || {}) as Record<string, unknown>;
       const expectedUsd = Number(meta.amount_usd ?? deposit.amount_crypto);
       const reportedPrice = Number(price_amount);
@@ -86,7 +79,8 @@ export async function POST(req: NextRequest) {
             },
             updated_at: new Date().toISOString(),
           })
-          .eq("id", deposit.id);
+          .eq("id", deposit.id)
+          .in("status", ["pending", "confirming"]);
         return NextResponse.json(
           { error: "Price amount mismatch" },
           { status: 400 }
@@ -113,7 +107,7 @@ export async function POST(req: NextRequest) {
         },
       });
       if (error) {
-        console.error("Crypto credit RPC:", error);
+        logServerError("crypto_credit", error);
         return NextResponse.json(
           { error: "Wallet credit failed" },
           { status: 500 }
@@ -140,7 +134,7 @@ export async function POST(req: NextRequest) {
           },
         })
         .eq("id", deposit.id)
-        .eq("status", "pending");
+        .in("status", ["pending", "confirming"]);
     } else if (payment_status === "expired" || payment_status === "failed") {
       await supabase
         .from("crypto_deposits")
@@ -148,7 +142,8 @@ export async function POST(req: NextRequest) {
           status: payment_status,
           updated_at: new Date().toISOString(),
         })
-        .eq("id", deposit.id);
+        .eq("id", deposit.id)
+        .in("status", ["pending", "confirming"]);
     } else if (
       payment_status === "waiting" ||
       payment_status === "confirming" ||
@@ -166,7 +161,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("Crypto webhook error:", err);
+    logServerError("crypto_webhook", err);
     return NextResponse.json({ error: "Webhook failed" }, { status: 500 });
   }
 }

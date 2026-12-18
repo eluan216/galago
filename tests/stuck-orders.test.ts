@@ -238,7 +238,7 @@ describe("ops auth guards", () => {
     });
   });
 
-  test("cron accepts the bearer secret, the vercel header, or the admin secret", async () => {
+  test("cron accepts the bearer secret or the admin secret", async () => {
     await withEnv({}, async () => {
       assert.equal(isCronAuthorized(new Headers()), false);
       assert.equal(
@@ -257,7 +257,7 @@ describe("ops auth guards", () => {
       );
       assert.equal(
         isCronAuthorized(new Headers({ "x-vercel-cron": "1" })),
-        true
+        false
       );
       assert.equal(
         isCronAuthorized(new Headers({ "x-galago-admin-secret": "admin-secret" })),
@@ -267,6 +267,13 @@ describe("ops auth guards", () => {
         isCronAuthorized(new Headers({ "x-galago-admin-secret": "wrong" })),
         false
       );
+    });
+  });
+
+  test("empty ADMIN_USER_IDS fails closed for session admin ids", async () => {
+    await withEnv({ ADMIN_USER_IDS: "" }, async () => {
+      assert.equal(isAdminUserId("user-a"), false);
+      assert.equal(requireAdmin({ userId: "user-a" }), false);
     });
   });
 });
@@ -418,7 +425,7 @@ describe("orders sync and stuck-order routes", () => {
         try {
           const response = await cronSync(
             new NextRequest("http://localhost/api/cron/orders-sync", {
-              headers: { "x-vercel-cron": "1" },
+              headers: { authorization: "Bearer cron-secret" },
             })
           );
           const body = await response.json();

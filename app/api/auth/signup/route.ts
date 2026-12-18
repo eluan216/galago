@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { guardAuthAttempt } from "@/lib/auth-guard";
 import { publicAppUrl } from "@/lib/auth/origin";
+import { validateStrongPassword } from "@/lib/auth/password";
 import { apiError, logServerError } from "@/lib/security/http";
 import { createRouteClient } from "@/lib/supabase/route";
 
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
   const token = typeof body.token === "string" ? body.token.trim() : "";
 
   if (!email || !password) return apiError(400, "Enter your email and password.");
+
+  const strong = validateStrongPassword(password);
+  if (!strong.ok) return apiError(400, strong.error);
 
   const blocked = await guardAuthAttempt(req, token, email);
   if (blocked) return blocked;

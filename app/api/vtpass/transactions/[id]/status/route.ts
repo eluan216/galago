@@ -6,11 +6,13 @@ import {
   requery,
   VtpassError,
 } from "@/lib/vtpass";
+import { isVtpassConfigured } from "@/lib/ops/vendor-status";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -19,6 +21,17 @@ export async function POST(
     } = await (await createClient()).auth.getUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = rateLimit(`vtpass_status:${clientKey(request, user.id)}`, 30, 60_000);
+    if (!rl.ok) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+    if (!isVtpassConfigured()) {
+      return NextResponse.json(
+        { error: "Bill status checks are unavailable until VTpass is configured." },
+        { status: 503 }
+      );
     }
 
     const { id } = await params;

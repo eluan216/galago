@@ -10,6 +10,20 @@ import { initializePaystackTransaction } from "@/lib/paystack";
 import { randomUUID } from "crypto";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimit } from "@/lib/security/rate-limit";
+import { isPaystackConfigured } from "@/lib/ops/vendor-status";
+
+function parseDepositNgn(value: unknown): number | null {
+  const amount =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : NaN;
+  if (!Number.isInteger(amount) || amount < 100 || amount > 5_000_000) {
+    return null;
+  }
+  return amount;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -27,51 +41,74 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    if (!isPaystackConfigured()) {
+      return apiError(
+        503,
+        "Naira deposits are unavailable until Paystack is configured. No payment was started."
+      );
+    }
+    if (!user.email) {
+      return apiError(400, "Add an email address to your account before funding.");
+    }
+
     const body = await req.json();
-    const amount_ngn = Number(body.amount_ngn);
-
-    if (!amount_ngn || amount_ngn < 100) {
-      return apiError(400, "Minimum deposit is ₦100");
-    }
-    if (amount_ngn > 5_000_000) {
-      return apiError(400, "Amount exceeds maximum");
+    const amountNgn = parseDepositNgn(body.amount_ngn);
+    if (amountNgn == null) {
+      return apiError(400, "Enter a whole naira amount between ₦100 and ₦5,000,000");
     }
 
-    const amountKobo = Math.round(amount_ngn * 100);
+    const amountKobo = amountNgn * 100;
     const reference = `galago_${user.id.slice(0, 8)}_${randomUUID().slice(0, 12)}`;
 
     const admin = createAdminClient();
-    const { error: depErr } = await admin.from("fiat_deposits").insert({
-      user_id: user.id,
-      provider: "paystack",
-      reference,
-      amount_kobo: amountKobo,
-      status: "pending",
-      metadata: { amount_ngn },
-    });
-    if (depErr) {
+    const { data: deposit, error: depErr } = await admin
+      .from("fiat_deposits")
+      .insert({
+        user_id: user.id,
+        provider: "paystack",
+        reference,
+        amount_kobo: amountKobo,
+        status: "pending",
+        metadata: { amount_ngn: amountNgn },
+      })
+      .select("id")
+      .single();
+    if (depErr || !deposit) {
       logServerError("fiat_initialize_insert", depErr);
       return apiError(500, "Failed to initialize payment");
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://galagong.com";
 
-    const init = await initializePaystackTransaction({
-      email: user.email!,
-      amount_kobo: amountKobo,
-      reference,
-      callback_url: `${appUrl}/api/fiat/callback`,
-      metadata: {
-        user_id: user.id,
+    try {
+      const init = await initializePaystackTransaction({
+        email: user.email,
         amount_kobo: amountKobo,
-        type: "wallet_fund",
-      },
-    });
+        reference,
+        callback_url: `${appUrl}/api/fiat/callback`,
+        metadata: {
+          user_id: user.id,
+          amount_kobo: amountKobo,
+          type: "wallet_fund",
+        },
+      });
 
-    return NextResponse.json({
-      authorization_url: init.authorization_url,
-      reference: init.reference,
-    });
+      return NextResponse.json({
+        authorization_url: init.authorization_url,
+        reference: init.reference,
+      });
+    } catch (initErr) {
+      logServerError("fiat_initialize_paystack", initErr);
+      await admin
+        .from("fiat_deposits")
+        .update({
+          status: "failed",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", deposit.id)
+        .eq("status", "pending");
+      return apiError(502, "Could not start the Paystack payment. Try again.");
+    }
   } catch (err) {
     logServerError("fiat_initialize", err);
     return apiError(500, "Failed to initialize payment");

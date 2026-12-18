@@ -23,6 +23,8 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           "/dashboard",
           "/dashboard/",
+          "/admin",
+          "/admin/",
           "/api/",
           "/auth/callback",
           "/auth/signout",
@@ -35,6 +37,7 @@ export default function robots(): MetadataRoute.Robots {
         allow: ["/", "/legal", "/llms.txt"],
         disallow: [
           "/dashboard",
+          "/admin",
           "/api/",
           "/auth/callback",
           "/auth/signout",

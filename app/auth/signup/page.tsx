@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GalagoWordmark, GalagoMark } from "@/components/logo";
 import { GoogleSignIn } from "@/components/GoogleSignIn";
+import { PasswordChecklist } from "@/components/PasswordChecklist";
 import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
+import { checkPassword, MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -22,6 +24,13 @@ export default function SignUpPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+
+    const strong = checkPassword(password);
+    if (!strong.ok) {
+      setError(strong.error || "Choose a stronger password.");
+      setLoading(false);
+      return;
+    }
 
     if (turnstileSiteKey && !botToken) {
       setError("Complete the bot check.");
@@ -161,10 +170,12 @@ export default function SignUpPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={MIN_PASSWORD_LENGTH}
+                autoComplete="new-password"
                 className="w-full bg-white/10 border border-white/25 rounded-xl px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:border-[var(--li)] transition"
-                placeholder="At least 6 characters"
+                placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
               />
+              <PasswordChecklist password={password} />
             </div>
 
             {turnstileSiteKey && (

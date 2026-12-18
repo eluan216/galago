@@ -28,7 +28,37 @@ export type OwletOrderStatus = {
 };
 
 function apiUrl() {
-  return process.env.OWLET_API_URL || DEFAULT_URL;
+  const raw = (process.env.OWLET_API_URL || DEFAULT_URL).trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error("OWLET_API_URL is not a valid URL");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error("OWLET_API_URL must use https");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("OWLET_API_URL host is not allowed");
+  }
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (
+    host === "localhost" ||
+    host.endsWith(".local") ||
+    host.endsWith(".localhost") ||
+    host === "0.0.0.0" ||
+    host.startsWith("127.") ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.") ||
+    host.startsWith("169.254.") ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    host === "::1" ||
+    host === "[::1]" ||
+    host === "metadata.google.internal"
+  ) {
+    throw new Error("OWLET_API_URL host is not allowed");
+  }
+  return parsed.toString();
 }
 
 function apiKey() {

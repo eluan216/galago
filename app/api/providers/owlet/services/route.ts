@@ -1,29 +1,32 @@
 /**
  * GET /api/providers/owlet/services
- * Fetch live Owlet catalogue (server-side key). Auth required.
- * Use to map service ids → offers.provider_code.
+ * Live Owlet catalogue. Admin only — vendor rates are not a user-facing API.
  */
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isOwletEnabled, owletServices } from "@/lib/providers/owlet";
+import { requireAdminRequest } from "@/lib/security/admin-session";
+import { apiError, logServerError } from "@/lib/security/http";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (
+      !(await requireAdminRequest({
+        userId: user?.id,
+        adminSecretHeader: req.headers.get("x-galago-admin-secret"),
+      }))
+    ) {
+      return apiError(403, "Forbidden");
     }
 
     if (!isOwletEnabled()) {
       return NextResponse.json(
-        {
-          error:
-            "Owlet is off. Set OWLET_API_KEY + OWLET_ENABLED=true and redeploy.",
-        },
+        { error: "Owlet is not configured." },
         { status: 503 }
       );
     }
@@ -44,12 +47,9 @@ export async function GET() {
       })),
     });
   } catch (err) {
-    console.error(err);
+    logServerError("owlet_services", err);
     return NextResponse.json(
-      {
-        error: "Failed to load provider services",
-        detail: err instanceof Error ? err.message : String(err),
-      },
+      { error: "Failed to load provider services" },
       { status: 502 }
     );
   }

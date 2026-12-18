@@ -6,6 +6,8 @@ import {
   getVariations,
   VtpassError,
 } from "@/lib/vtpass";
+import { isVtpassConfigured } from "@/lib/ops/vendor-status";
+import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -25,6 +27,17 @@ export async function GET(request: NextRequest) {
     } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = rateLimit(`vtpass_catalog:${clientKey(request, user.id)}`, 40, 60_000);
+    if (!rl.ok) {
+      return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+    }
+    if (!isVtpassConfigured()) {
+      return NextResponse.json(
+        { error: "Bill payments are unavailable until VTpass is configured." },
+        { status: 503 }
+      );
     }
 
     const category = request.nextUrl.searchParams.get("category");

@@ -29,29 +29,32 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const userId = tx.metadata?.user_id as string;
-    const amountKobo = (tx.metadata?.amount_kobo as number) || tx.amount;
-
-    if (!userId) {
+    const admin = createAdminClient();
+    const { data: deposit } = await admin
+      .from("fiat_deposits")
+      .select("user_id, amount_kobo")
+      .eq("provider", "paystack")
+      .eq("reference", reference)
+      .maybeSingle();
+    if (!deposit) {
       return NextResponse.redirect(
         new URL("/dashboard/wallet?error=invalid_meta", req.url)
       );
     }
     if (
-      !Number.isInteger(amountKobo) ||
-      amountKobo <= 0 ||
-      tx.amount !== amountKobo
+      !Number.isInteger(deposit.amount_kobo) ||
+      deposit.amount_kobo <= 0 ||
+      tx.amount !== deposit.amount_kobo
     ) {
       return NextResponse.redirect(
         new URL("/dashboard/wallet?error=amount_mismatch", req.url)
       );
     }
 
-    const admin = createAdminClient();
     const credited = await creditFiatDeposit(admin, {
       reference,
-      userId,
-      amountKobo,
+      userId: deposit.user_id,
+      amountKobo: deposit.amount_kobo,
       paidAt: tx.paid_at,
     });
 

@@ -28,10 +28,7 @@ export async function GET() {
   } catch (error) {
     console.error("Currency rates error:", error);
     return NextResponse.json(
-      {
-        error:
-          error instanceof Error ? error.message : "Could not load exchange rates",
-      },
+      { error: "Could not load exchange rates" },
       { status: 503 }
     );
   }

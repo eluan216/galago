@@ -78,7 +78,7 @@ never commit `.env.local`, provider credentials, or service-role keys.
 | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Optional bot username without `@`, for dashboard links |
 | `CRON_SECRET` | Bearer secret for `GET /api/cron/orders-sync`. Required in production |
 | `ADMIN_API_SECRET` | Value for the `x-galago-admin-secret` header on ops routes |
-| `ADMIN_USER_IDS` | Optional comma-separated user ids that may call ops routes while signed in |
+| `ADMIN_USER_IDS` | Comma-separated bootstrap operator user ids. Initial operator: `fa41432f-e7c1-4e61-8766-402efefae23d` |
 | `STUCK_HELD_MINUTES` | Age before a held order with no provider dispatch is reported. Default `15` |
 | `RESEND_API_KEY` | Optional. Sends the stuck-order email when set |
 | `OPS_ALERT_EMAIL` | Optional stuck-order recipient. Defaults to `support@galagong.com` |
@@ -98,7 +98,7 @@ so provider sync and stuck-order alerts do not run. The same route accepts
 Orders that stay `held` with no `provider_order_id` for at least
 `STUCK_HELD_MINUTES` are included in the cron JSON as `stuck_held` and are
 logged. `GET /api/admin/orders/stuck` lists them for an operator
-(`x-galago-admin-secret` or a signed-in id in `ADMIN_USER_IDS`). When
+(`x-galago-admin-secret`, a signed-in id in `ADMIN_USER_IDS`, or a signed-in user whose `profiles.role` is `admin`). When
 `RESEND_API_KEY` or both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_CHAT_ID`
 are set, the cron also sends one ops alert. Missing alert settings are
 skipped. A failed alert does not fail the sync. The committed cron schedule
@@ -125,6 +125,41 @@ Supabase and hosting:
 2. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to that client id in the hosting environment (Vercel Production, and Preview if those deployments should use the same button) and redeploy.
 
 After a successful Google sign-in, Galago still follows a same-site `next` path when the sign-in page has one, and otherwise opens `/dashboard`.
+
+### Password policy
+
+Signup, password reset, and the in-app account form share one validator:
+at least 10 characters, one uppercase letter, one lowercase letter, one
+number, and one symbol, with no leading or trailing spaces, and not a
+common or trivial password. `/auth/signin` still accepts an existing
+user's current password so older accounts are not locked out.
+
+Match that policy in the Supabase dashboard:
+
+1. Open **Authentication → Sign In / Providers → Email**.
+2. Set **Minimum password length** to `10`.
+3. Set **Password requirements** to **Lowercase, uppercase letters, digits and symbols**.
+4. On the Pro plan or above, turn on **Prevent use of leaked passwords**.
+5. Optionally enable **Require current password when changing password**.
+
+Existing users can still sign in after those dashboard settings change.
+New passwords, resets, and in-app password changes must meet the stronger
+rules.
+
+### Admin dashboard
+
+`/admin` is available to a signed-in user when either their user id is in
+`ADMIN_USER_IDS` or `public.profiles.role` is `admin`. The check runs on
+the server for every page load and `/api/admin/*` call. If neither matches,
+the request is denied. The initial bootstrap operator is
+`fa41432f-e7c1-4e61-8766-402efefae23d`; set that id in `ADMIN_USER_IDS` and
+apply `supabase/migrations/20261218233000_credit_wallet_idempotency_and_admin_audit.sql`
+so the same account also has `profiles.role = 'admin'`.
+
+Admins can promote another user to `admin` or demote an `admin` back to
+`user` from the Users tab. Self-demotion and demotion of a bootstrap
+`ADMIN_USER_IDS` account are blocked. Role writes use the service-role
+client because `profiles.role` can only be changed by `service_role`.
 
 On `/auth/signup`, the Google Identity Services button uses `text: "signup_with"` and the fallback button is labeled **Sign up with Google**. `/auth/signin` uses `signin_with` and **Sign in with Google**.
 
@@ -327,6 +362,8 @@ npm run build
 | `/dashboard/orders/new` | Create an eligible marketplace order |
 | `/dashboard/bills` | VTpass catalogue, verification, purchases, and status |
 | `/dashboard/esim` | eSIM destinations, packages, orders, and profiles |
+| `/dashboard/account` | Change the signed-in user's password |
+| `/admin` | Operator overview, orders, deposits, users, roles, and vendor flags |
 
 The `/api/fiat`, `/api/crypto`, `/api/orders`, `/api/vtpass`, `/api/esim`,
 `/api/telegram`, and `/api/currency` route handlers implement the related

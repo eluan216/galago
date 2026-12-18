@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { requireAdmin } from "@/lib/security/admin";
+import { requireAdminRequest } from "@/lib/security/admin-session";
 import { apiError, logServerError } from "@/lib/security/http";
 
 export async function POST(
@@ -22,10 +22,10 @@ export async function POST(
     } = await supabase.auth.getUser();
 
     if (
-      !requireAdmin({
+      !(await requireAdminRequest({
         userId: user?.id,
         adminSecretHeader: req.headers.get("x-galago-admin-secret"),
-      })
+      }))
     ) {
       return apiError(403, "Forbidden");
     }
