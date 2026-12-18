@@ -3,18 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import { GalagoWordmark, GalagoMark } from "@/components/logo";
-import { GoogleButton } from "@/components/GoogleButton";
+import { GoogleSignIn } from "@/components/GoogleSignIn";
 import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
-
-/** Prefer production URL so confirm links never point at localhost */
-function appOrigin() {
-  if (typeof window !== "undefined" && window.location.hostname !== "localhost") {
-    return window.location.origin;
-  }
-  return process.env.NEXT_PUBLIC_APP_URL || "https://galagong.com";
-}
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -76,22 +67,6 @@ export default function SignUpPage() {
     router.refresh();
   }
 
-  async function handleGoogle() {
-    const origin = appOrigin();
-    try {
-      const supabase = createClient();
-      await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${origin}/auth/callback`,
-          queryParams: { access_type: "offline", prompt: "consent" },
-        },
-      });
-    } catch {
-      setError("Platform setup is incomplete. Contact the administrator.");
-    }
-  }
-
   if (success) {
     return (
       <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
@@ -138,7 +113,7 @@ export default function SignUpPage() {
             </div>
           )}
 
-          <GoogleButton onClick={handleGoogle} label="Sign up with Google" />
+          <GoogleSignIn mode="signup" nextPath="/dashboard" onError={setError} />
 
           <div className="my-6 flex items-center gap-3">
             <div className="flex-1 h-px bg-white/20" />

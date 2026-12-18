@@ -1,3 +1,4 @@
+import { safeNextPath } from "@/lib/auth/google";
 import { createRouteClient } from "@/lib/supabase/route";
 import { NextResponse, type NextRequest } from "next/server";
 
@@ -14,8 +15,7 @@ export async function GET(request: Request) {
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const type = searchParams.get("type");
-  const next = searchParams.get("next") ?? "/dashboard";
-  const safeNext = next.startsWith("/") ? next : "/dashboard";
+  const safeNext = safeNextPath(searchParams.get("next"));
   const origin = originOf(request);
 
   if (searchParams.get("error") || searchParams.get("error_description")) {

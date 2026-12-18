@@ -62,6 +62,7 @@ never commit `.env.local`, provider credentials, or service-role keys.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public Supabase key used by the app |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only privileged database operations |
 | `NEXT_PUBLIC_APP_URL` | Public app URL used for provider callbacks |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google web client id for sign-in on this site. When unset, Google sign-in uses Supabase's hosted OAuth redirect |
 | `PAYSTACK_SECRET_KEY` | Paystack wallet funding |
 | `PAYSTACK_PUBLIC_KEY` | Paystack public key, if required by the client |
 | `NOWPAYMENTS_API_KEY` | NOWPayments invoice creation |
@@ -104,6 +105,26 @@ skipped. A failed alert does not fail the sync. The committed cron schedule
 is daily, so a 15-minute threshold is evaluated when that job runs; call the
 admin route to inspect sooner, or shorten the Vercel schedule on a plan that
 allows it.
+
+### Google sign-in
+
+Sign-in and sign-up use [Google Identity Services](https://developers.google.com/identity/gsi/web/guides/overview) when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set. The button runs on galagong.com and exchanges Google's ID token with `supabase.auth.signInWithIdToken`. Google's consent screen then shows the Galago app and `galagong.com`, instead of the Supabase project host. Each attempt generates a nonce, sends the SHA-256 hex digest to Google, and sends the raw nonce to Supabase, so nonce verification stays on.
+
+When the variable is missing, the pages keep the previous Supabase OAuth redirect. Previews and existing deployments keep working until the variable is added. It is a public value, and Next.js inlines it at build time, so changing it requires a redeploy.
+
+Google Cloud Console (Web client):
+
+1. On the Google Auth Platform branding page, set the app name to Galago, the home page to `https://galagong.com`, the privacy policy to `https://galagong.com/legal#privacy`, and the terms to `https://galagong.com/legal#terms`. Add `galagong.com` as an authorized domain.
+2. Create or select a **Web application** client. Under **Authorized JavaScript origins**, add `https://galagong.com`. For local development, also add `http://localhost:3000`.
+3. Under **Authorized redirect URIs**, keep `https://<project-ref>.supabase.co/auth/v1/callback` so the fallback OAuth flow can return. JavaScript origins and redirect URIs are different lists.
+4. Copy the client id (it ends in `.apps.googleusercontent.com`).
+
+Supabase and hosting:
+
+1. In Supabase, open Authentication → Providers → Google. Enable it, set the client id and client secret from that web client, and leave **Skip nonce check** off. If client ids are a comma-separated list, put the web client id first. If there is a separate Client IDs allowlist, include the same web client id so the ID token audience is accepted.
+2. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to that client id in the hosting environment (Vercel Production, and Preview if those deployments should use the same button) and redeploy.
+
+After a successful Google sign-in, Galago still follows a same-site `next` path when the sign-in page has one, and otherwise opens `/dashboard`.
 
 ### Telegram bot
 
