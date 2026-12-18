@@ -1,0 +1,151 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { GalagoMark, GalagoWordmark } from "@/components/logo";
+import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
+import { FORGOT_PASSWORD_SENT } from "@/lib/auth/email";
+
+export default function ForgotPasswordPage() {
+  const [email, setEmail] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const [botToken, setBotToken] = useState<string | null>(null);
+  const [botAttempt, setBotAttempt] = useState(0);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    if (turnstileSiteKey && !botToken) {
+      setError("Complete the bot check.");
+      setLoading(false);
+      return;
+    }
+
+    let res: Response;
+    try {
+      res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, token: botToken }),
+      });
+    } catch {
+      setError("Could not reach the server. Check your connection and try again.");
+      setLoading(false);
+      return;
+    }
+
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      error?: string;
+    };
+
+    if (!res.ok || !data.ok) {
+      setError(data.error || "Could not send the reset email. Try again.");
+      setBotToken(null);
+      setBotAttempt((n) => n + 1);
+      setLoading(false);
+      return;
+    }
+
+    setSent(true);
+    setLoading(false);
+  }
+
+  if (sent) {
+    return (
+      <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
+        <div className="w-full max-w-md text-center">
+          <div className="glass-panel p-8">
+            <GalagoMark className="w-16 h-16 mx-auto mb-4" />
+            <h1 className="text-xl font-black uppercase tracking-tight mb-2">
+              Check your email
+            </h1>
+            <p className="text-white/70 text-sm">{FORGOT_PASSWORD_SENT}</p>
+            <p className="text-white/50 text-xs mt-3">
+              Check spam / promotions. The link opens Galago so you can choose a
+              new password.
+            </p>
+            <Link
+              href="/auth/signin"
+              className="inline-block mt-6 text-[var(--li)] font-semibold hover:underline text-sm"
+            >
+              Back to sign in
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-8">
+          <Link href="/" className="inline-flex justify-center">
+            <GalagoWordmark />
+          </Link>
+          <p className="mt-3 text-white/70 text-sm">Reset your password</p>
+        </div>
+
+        <div className="glass-panel p-8">
+          {error && (
+            <div className="mb-4 p-3 rounded-xl bg-[var(--rel)]/15 border border-[var(--rel)]/40 text-[var(--rel)] text-sm">
+              {error}
+            </div>
+          )}
+
+          <p className="text-white/70 text-sm mb-5">
+            Enter the email on your Galago account. We will send a link to
+            choose a new password.
+          </p>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="forgot-email"
+                className="block text-sm text-white/70 mb-1.5 font-medium"
+              >
+                Email
+              </label>
+              <input
+                id="forgot-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                className="w-full bg-white/10 border border-white/25 rounded-xl px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:border-[var(--li)] transition"
+                placeholder="you@example.com"
+              />
+            </div>
+
+            {turnstileSiteKey && (
+              <Turnstile
+                key={botAttempt}
+                siteKey={turnstileSiteKey}
+                onToken={setBotToken}
+              />
+            )}
+
+            <button type="submit" disabled={loading} className="btn-galago w-full">
+              {loading ? "Sending reset link…" : "Send reset link"}
+            </button>
+          </form>
+
+          <p className="mt-5 text-center text-sm text-white/70">
+            Remembered it?{" "}
+            <Link
+              href="/auth/signin"
+              className="text-[var(--li)] font-semibold hover:underline"
+            >
+              Sign in
+            </Link>
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}

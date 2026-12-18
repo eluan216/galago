@@ -1,44 +1,32 @@
-import { safeNextPath } from "@/lib/auth/google";
+import {
+  authCallbackHasProviderError,
+  authCallbackNextPath,
+  completeAuthCallback,
+  readAuthCallbackInput,
+} from "@/lib/auth/email";
+import { requestOrigin } from "@/lib/auth/origin";
 import { createRouteClient } from "@/lib/supabase/route";
 import { NextResponse, type NextRequest } from "next/server";
 
-/** Public origin of the request, honoring Vercel's forwarded headers. */
-function originOf(req: Request) {
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  const proto = req.headers.get("x-forwarded-proto") ?? "https";
-  if (host) return `${proto}://${host}`.replace(/\/+$/, "");
-  return new URL(req.url).origin;
-}
-
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const code = searchParams.get("code");
-  const tokenHash = searchParams.get("token_hash");
-  const type = searchParams.get("type");
-  const safeNext = safeNextPath(searchParams.get("next"));
-  const origin = originOf(request);
+  const input = readAuthCallbackInput(searchParams);
+  const origin = requestOrigin(request);
+  const nextPath = authCallbackNextPath(input);
 
-  if (searchParams.get("error") || searchParams.get("error_description")) {
+  if (authCallbackHasProviderError(input)) {
     return NextResponse.redirect(`${origin}/auth/signin?error=auth`);
   }
 
-  const res = NextResponse.redirect(`${origin}${safeNext}`);
-  const supabase = createRouteClient(request as NextRequest, res);
-
-  let failed = true;
-  if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) failed = false;
-  } else if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({
-      token_hash: tokenHash,
-      type: type as "signup" | "email",
-    });
-    if (!error) failed = false;
-  }
-
-  if (failed) {
+  const res = NextResponse.redirect(`${origin}${nextPath}`);
+  try {
+    const supabase = createRouteClient(request as NextRequest, res);
+    const ok = await completeAuthCallback(supabase, input);
+    if (!ok) {
+      return NextResponse.redirect(`${origin}/auth/signin?error=auth`);
+    }
+    return res;
+  } catch {
     return NextResponse.redirect(`${origin}/auth/signin?error=auth`);
   }
-  return res;
 }

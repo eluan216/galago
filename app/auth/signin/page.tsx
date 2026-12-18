@@ -97,10 +97,22 @@ function SignInForm() {
         </div>
 
         <div>
-          <label className="block text-sm text-white/70 mb-1.5 font-medium">
-            Password
-          </label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label
+              htmlFor="signin-password"
+              className="block text-sm text-white/70 font-medium"
+            >
+              Password
+            </label>
+            <Link
+              href="/auth/forgot-password"
+              className="text-sm text-[var(--li)] font-semibold hover:underline"
+            >
+              Forgot password?
+            </Link>
+          </div>
           <input
+            id="signin-password"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

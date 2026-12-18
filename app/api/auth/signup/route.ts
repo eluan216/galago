@@ -1,16 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { guardAuthAttempt } from "@/lib/auth-guard";
+import { publicAppUrl } from "@/lib/auth/origin";
 import { apiError, logServerError } from "@/lib/security/http";
 import { createRouteClient } from "@/lib/supabase/route";
-
-/** Public site URL for the confirmation link. */
-function appUrl(req: NextRequest) {
-  const fromEnv = process.env.NEXT_PUBLIC_APP_URL;
-  if (fromEnv) return fromEnv.replace(/\/+$/, "");
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  const proto = req.headers.get("x-forwarded-proto") ?? "https";
-  return host ? `${proto}://${host}` : req.nextUrl.origin;
-}
 
 /**
  * Email sign-up. The bot check and rate limits run here, server side, so a
@@ -51,7 +43,7 @@ export async function POST(req: NextRequest) {
       password,
       options: {
         data: { full_name: fullName },
-        emailRedirectTo: `${appUrl(req)}/auth/callback`,
+        emailRedirectTo: `${publicAppUrl(req)}/auth/callback`,
       },
     });
     if (error) return apiError(400, error.message);

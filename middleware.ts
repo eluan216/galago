@@ -13,7 +13,8 @@ export async function middleware(request: NextRequest) {
   const isDashboard = request.nextUrl.pathname.startsWith("/dashboard");
   const isAuth =
     request.nextUrl.pathname.startsWith("/auth/signin") ||
-    request.nextUrl.pathname.startsWith("/auth/signup");
+    request.nextUrl.pathname.startsWith("/auth/signup") ||
+    request.nextUrl.pathname.startsWith("/auth/forgot-password");
 
   if (!url || !anonKey) {
     console.error(
@@ -80,5 +81,10 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/auth/signin", "/auth/signup"],
+  matcher: [
+    "/dashboard/:path*",
+    "/auth/signin",
+    "/auth/signup",
+    "/auth/forgot-password",
+  ],
 };

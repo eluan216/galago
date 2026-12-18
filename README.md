@@ -10,7 +10,7 @@ availability and delivery times can vary.
 
 ## What is available
 
-- Supabase email and Google authentication.
+- Supabase email and Google authentication, including password reset.
 - A naira wallet and transaction ledger.
 - Wallet funding through Paystack and NOWPayments, when configured.
 - VTpass airtime, data, electricity, TV, and education purchases.
@@ -125,6 +125,48 @@ Supabase and hosting:
 2. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to that client id in the hosting environment (Vercel Production, and Preview if those deployments should use the same button) and redeploy.
 
 After a successful Google sign-in, Galago still follows a same-site `next` path when the sign-in page has one, and otherwise opens `/dashboard`.
+
+On `/auth/signup`, the Google Identity Services button uses `text: "signup_with"` and the fallback button is labeled **Sign up with Google**. `/auth/signin` uses `signin_with` and **Sign in with Google**.
+
+### Email templates and `/auth/callback`
+
+`/auth/callback` accepts a PKCE `code` (Google OAuth and other redirects) and email `token_hash` + `type` links. It verifies email links with `supabase.auth.verifyOtp({ token_hash, type })` for `signup`, `recovery`, `magiclink`, `invite`, `email_change`, and `email`. A same-site `next` path is honored when present. Recovery and invite links with no `next` open `/auth/reset-password` so the signed-in user can choose a password. Other types open `/dashboard`.
+
+Password reset starts at `/auth/forgot-password`. The reset email uses `redirectTo` `${origin}/auth/callback?next=/auth/reset-password`. After the callback signs the user in, `/auth/reset-password` stays available even though they now have a session.
+
+In Supabase, open Authentication → Email Templates and set each message's link to the matching URL. Replace `https://galagong.com` with the deployed origin (`NEXT_PUBLIC_APP_URL`). Keep `{{ .TokenHash }}` exactly as shown.
+
+**Confirm signup**
+
+```
+https://galagong.com/auth/callback?token_hash={{ .TokenHash }}&type=signup
+```
+
+**Reset Password** (`recovery`)
+
+```
+https://galagong.com/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/auth/reset-password
+```
+
+**Magic Link** (`magiclink`)
+
+```
+https://galagong.com/auth/callback?token_hash={{ .TokenHash }}&type=magiclink
+```
+
+**Invite User** (`invite`)
+
+```
+https://galagong.com/auth/callback?token_hash={{ .TokenHash }}&type=invite&next=/auth/reset-password
+```
+
+**Change Email Address** (`email_change`)
+
+```
+https://galagong.com/auth/callback?token_hash={{ .TokenHash }}&type=email_change
+```
+
+If a template still uses `{{ .ConfirmationURL }}`, replace that href with the `token_hash` URL above so the app callback can finish the session. Update these templates after this change is merged and deployed.
 
 ### Telegram bot
 
@@ -275,6 +317,8 @@ npm run build
 | `/` | Public landing page |
 | `/legal` | Draft privacy, terms, refund, and contact information |
 | `/auth/signin`, `/auth/signup` | Account access |
+| `/auth/forgot-password` | Request a password reset email |
+| `/auth/reset-password` | Choose a new password after a recovery or invite link |
 | `/dashboard` | User overview |
 | `/dashboard/wallet` | Wallet funding, balance, and ledger |
 | `/dashboard/orders` | Marketplace order history |
