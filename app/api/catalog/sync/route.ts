@@ -16,10 +16,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isOwletEnabled, owletServices } from "@/lib/providers/owlet";
+import { buildCatalogPlan } from "@/lib/providers/owlet-catalog";
 import {
-  buildCatalogPlan,
-  staleOfferCodes,
-} from "@/lib/providers/owlet-catalog";
+  fetchCatalogServiceKeys,
+  pruneStaleOffers,
+  syncCatalogActivation,
+} from "@/lib/catalog/sync-cleanup";
 import { orderProfitKobo } from "@/lib/marketplace/pricing";
 import { CATALOG_UNAVAILABLE, SERVICE_UNAVAILABLE } from "@/lib/marketplace/whitelabel";
 import { requireAdminRequest } from "@/lib/security/admin-session";
@@ -31,79 +33,6 @@ export const maxDuration = 60;
 
 const SYNC_TTL_MS = 6 * 60 * 60 * 1000;
 const OFFER_CHUNK = 400;
-
-async function pruneStaleOffers(
-  admin: SupabaseClient,
-  liveCodes: string[]
-): Promise<number> {
-  const { data, error } = await admin
-    .from("offers")
-    .select("id, provider_code")
-    .eq("is_active", true);
-  if (error) throw error;
-  const stale = staleOfferCodes(
-    liveCodes,
-    (data || []).map((row) => String(row.provider_code || ""))
-  );
-  if (!stale.length) return 0;
-  const staleIds = (data || [])
-    .filter((row) => stale.includes(String(row.provider_code || "")))
-    .map((row) => row.id);
-  for (let i = 0; i < staleIds.length; i += OFFER_CHUNK) {
-    const { error: updateError } = await admin
-      .from("offers")
-      .update({ is_active: false })
-      .in("id", staleIds.slice(i, i + OFFER_CHUNK));
-    if (updateError) throw updateError;
-  }
-  return staleIds.length;
-}
-
-async function deactivateEmptyCatalog(admin: SupabaseClient) {
-  const { data: activeOffers, error } = await admin
-    .from("offers")
-    .select("service_id")
-    .eq("is_active", true);
-  if (error) throw error;
-  const liveServiceIds = new Set(
-    (activeOffers || [])
-      .map((row) => row.service_id)
-      .filter((id): id is string => typeof id === "string")
-  );
-
-  const { data: services, error: serviceError } = await admin
-    .from("services")
-    .select("id, platform_id")
-    .eq("is_active", true);
-  if (serviceError) throw serviceError;
-
-  const emptyServices = (services || [])
-    .filter((row) => !liveServiceIds.has(row.id))
-    .map((row) => row.id);
-  if (emptyServices.length) {
-    await admin.from("services").update({ is_active: false }).in("id", emptyServices);
-  }
-
-  const livePlatforms = new Set(
-    (services || [])
-      .filter((row) => liveServiceIds.has(row.id) && row.platform_id)
-      .map((row) => row.platform_id as string)
-  );
-  const { data: platforms, error: platformError } = await admin
-    .from("platforms")
-    .select("id")
-    .eq("is_active", true);
-  if (platformError) throw platformError;
-  const emptyPlatforms = (platforms || [])
-    .map((row) => row.id as string)
-    .filter((id) => !livePlatforms.has(id));
-  if (emptyPlatforms.length) {
-    await admin
-      .from("platforms")
-      .update({ is_active: false })
-      .in("id", emptyPlatforms);
-  }
-}
 
 async function runSync(admin: SupabaseClient, force: boolean) {
   try {
@@ -163,14 +92,14 @@ async function runSync(admin: SupabaseClient, force: boolean) {
         .eq("is_active", true);
     }
 
-    const { data: serviceRows, error: serviceError } = await admin
+    const { error: serviceError } = await admin
       .from("services")
-      .upsert(plan.services, { onConflict: "platform_id,name" })
-      .select("id, name, platform_id");
+      .upsert(plan.services, { onConflict: "platform_id,name" });
     if (serviceError) throw serviceError;
 
+    const serviceRows = await fetchCatalogServiceKeys(admin);
     const serviceIds = new Map<string, string>();
-    for (const row of serviceRows ?? []) {
+    for (const row of serviceRows) {
       serviceIds.set(`${row.platform_id}|${row.name}`, row.id);
     }
 
@@ -194,7 +123,7 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       admin,
       plan.offers.map((offer) => offer.provider_code)
     );
-    await deactivateEmptyCatalog(admin);
+    await syncCatalogActivation(admin);
 
     await admin.from("catalog_sync").upsert(
       {
