@@ -1,20 +1,20 @@
 /**
- * Owlet catalogue → Galago catalog.
+ * Upstream catalogue → Galago catalog.
  *
- * Owlet quotes `rate` in USD per 1,000 units. Galago sells per unit in kobo at
- * Owlet's rate + 10%, rounded UP at 4 decimals so no rounding step can ever
- * price a service below Owlet's cost + markup.
+ * Provider `rate` values are already NGN per 1,000 units (or a fixed NGN
+ * package price for Package / Custom Comments Package). Galago stores that
+ * vendor rate for server-side charging and adds a silent flat order profit.
  *
  * Services are grouped by platform + action (followers, views, likes…),
- * derived from the Owlet service *name* — not the platform category alone.
+ * derived from the service *name* — not the platform category alone.
  */
 
-export const OWLET_MARKUP = 1.1;
-
-/** Only plain "Default" services take the key/service/link/quantity call that
- *  owletAddOrder() sends. Comment, mention and poll services need extra
- *  fields, so listing them would offer orders the provider rejects. */
-const ORDERABLE_TYPE = "default";
+import {
+  isSupportedServiceType,
+  normalizeServiceType,
+} from "@/lib/marketplace/service-types";
+import { sanitizeCatalogText } from "@/lib/marketplace/whitelabel";
+import { flagEnabled, type OwletService } from "@/lib/providers/owlet";
 
 const PLATFORM_ALIASES: Record<string, string> = {
   instagram: "Instagram",
@@ -53,6 +53,79 @@ const PLATFORM_ALIASES: Record<string, string> = {
   website: "Website & SEO",
   seo: "Website & SEO",
   traffic: "Website & SEO",
+  shopee: "Shopee",
+  bluesky: "Bluesky",
+  apple: "Apple Music",
+  itunes: "iTunes",
+  vk: "VK",
+  vkontakte: "VK",
+  rubika: "Rubika",
+  kwai: "Kwai",
+  medium: "Medium",
+  substack: "Substack",
+  coinmarketcap: "CoinMarketCap",
+  cmc: "CoinMarketCap",
+  github: "GitHub",
+  line: "Line",
+  likee: "Likee",
+  snackvideo: "SnackVideo",
+  snack: "SnackVideo",
+  audius: "Audius",
+  mixcloud: "Mixcloud",
+  napster: "Napster",
+  tidalmusic: "Tidal",
+  google: "Google",
+  playstore: "Google Play",
+  android: "Google Play",
+  ios: "App Store",
+  appstore: "App Store",
+  tripadvisor: "Tripadvisor",
+  yelp: "Yelp",
+  trustpilot: "Trustpilot",
+  amazon: "Amazon",
+  ebay: "eBay",
+  etsy: "Etsy",
+  shopify: "Shopify",
+  lazada: "Lazada",
+  tokopedia: "Tokopedia",
+  jumia: "Jumia",
+  whatsappchannel: "WhatsApp",
+  messenger: "Facebook",
+  ok: "OK.ru",
+  okru: "OK.ru",
+  rutube: "Rutube",
+  yandex: "Yandex",
+  coub: "Coub",
+  dribble: "Dribbble",
+  dribbble: "Dribbble",
+  behance: "Behance",
+  flickr: "Flickr",
+  imgur: "Imgur",
+  tumblrblog: "Tumblr",
+  onlyfans: "OnlyFans",
+  fansly: "Fansly",
+  patreon: "Patreon",
+  kickstarter: "Kickstarter",
+  producthunt: "Product Hunt",
+  hackernews: "Hacker News",
+  steam: "Steam",
+  roblox: "Roblox",
+  twitchtv: "Twitch",
+  trovo: "Trovo",
+  nonolive: "NonoLive",
+  bigo: "Bigo Live",
+  bigolive: "Bigo Live",
+  chamet: "Chamet",
+  tango: "Tango",
+  likeeapp: "Likee",
+  moj: "Moj",
+  josh: "Josh",
+  sharechat: "ShareChat",
+  roposo: "Roposo",
+  chingari: "Chingari",
+  mx: "MX TakaTak",
+  takatak: "MX TakaTak",
+  reels: "Instagram",
 };
 
 /** Stable platform ids — never derive from display name alone when aliases collide
@@ -60,6 +133,14 @@ const PLATFORM_ALIASES: Record<string, string> = {
 const PLATFORM_IDS: Record<string, string> = {
   "X (Twitter)": "x-twitter",
   "Website & SEO": "website-seo",
+  "Apple Music": "apple-music",
+  "Google Play": "google-play",
+  "App Store": "app-store",
+  "OK.ru": "ok-ru",
+  "Bigo Live": "bigo-live",
+  "MX TakaTak": "mx-takatak",
+  "Product Hunt": "product-hunt",
+  "Hacker News": "hacker-news",
 };
 
 const ACTIONS: Array<[string, string]> = [
@@ -158,12 +239,12 @@ function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function stripOwletName(
-  owletName: string,
+function stripServiceName(
+  rawName: string,
   platformName: string,
   typeLabel: string
 ) {
-  let cleaned = owletName.replace(
+  let cleaned = sanitizeCatalogText(rawName).replace(
     new RegExp(`\\[?\\s*${escapeRegExp(typeLabel)}\\s*\\]?`, "gi"),
     " "
   );
@@ -179,34 +260,26 @@ function stripOwletName(
 }
 
 export function offerLabel(
-  owletName: string,
+  rawName: string,
   platformName: string,
   typeLabel: string
 ) {
-  const cleaned = stripOwletName(owletName, platformName, typeLabel);
-  const head = stripOwletName(
-    owletName.split(/[|·]/)[0],
+  const cleaned = stripServiceName(rawName, platformName, typeLabel);
+  const head = stripServiceName(
+    rawName.split(/[|·]/)[0] || rawName,
     platformName,
     typeLabel
   );
 
   const kind =
-    serviceKind(head) ?? serviceKind(cleaned) ?? serviceKind(owletName);
+    serviceKind(head) ?? serviceKind(cleaned) ?? serviceKind(rawName);
   if (kind) return `${kind.emoji} ${kind.label}`;
 
-  const fallback = (head || cleaned || owletName).slice(0, 60).trim();
-  return `⚡ ${fallback}`;
+  const fallback = sanitizeCatalogText(head || cleaned || rawName).slice(0, 60).trim();
+  return `⚡ ${fallback || "Engagement"}`;
 }
 
-export type OwletCatalogService = {
-  service: number;
-  name: string;
-  type?: string;
-  category?: string;
-  rate: string;
-  min: string;
-  max: string;
-};
+export type OwletCatalogService = OwletService;
 
 export type CatalogPlatformRow = {
   id: string;
@@ -227,12 +300,17 @@ export type CatalogOfferRow = {
   provider_code: string;
   name: string;
   rate_kobo: number;
+  rate_ngn: number;
   min_qty: number;
   max_qty: number;
   quality_tier: string;
   is_active: boolean;
   metadata: Record<string, unknown>;
   service_key: string;
+  service_type: string;
+  refill: boolean;
+  cancel: boolean;
+  dripfeed: boolean;
 };
 
 export type CatalogPlan = {
@@ -250,6 +328,8 @@ export function platformNameFor(category: string): string {
     const hit = PLATFORM_ALIASES[token];
     if (hit) return hit;
   }
+  const joined = tokens.join("");
+  if (PLATFORM_ALIASES[joined]) return PLATFORM_ALIASES[joined]!;
   return "Other";
 }
 
@@ -272,27 +352,27 @@ export function actionFor(text: string) {
 }
 
 function resolveActionAndLabel(
-  owletName: string,
+  rawName: string,
   platformName: string,
   typeLabel: string,
   category: string
 ) {
-  const cleaned = stripOwletName(owletName, platformName, typeLabel);
-  const head = stripOwletName(
-    owletName.split(/[|·]/)[0],
+  const cleaned = stripServiceName(rawName, platformName, typeLabel);
+  const head = stripServiceName(
+    rawName.split(/[|·]/)[0] || rawName,
     platformName,
     typeLabel
   );
   const kind =
-    serviceKind(head) ?? serviceKind(cleaned) ?? serviceKind(owletName);
+    serviceKind(head) ?? serviceKind(cleaned) ?? serviceKind(rawName);
 
   const action =
     actionFor(head) !== "engagement"
       ? actionFor(head)
       : actionFor(cleaned) !== "engagement"
         ? actionFor(cleaned)
-        : actionFor(owletName) !== "engagement"
-          ? actionFor(owletName)
+        : actionFor(rawName) !== "engagement"
+          ? actionFor(rawName)
           : kind
             ? actionFor(kind.label)
             : actionFor(category);
@@ -304,22 +384,31 @@ function resolveActionAndLabel(
   return { action, serviceName };
 }
 
-export function koboPerUnit(rateUsdPer1000: number, ngnPerUsd: number) {
-  const perUnit = (rateUsdPer1000 / 1000) * ngnPerUsd * OWLET_MARKUP * 100;
-  if (!Number.isFinite(perUnit) || perUnit <= 0) return 0;
-  return Math.ceil(perUnit * 10000) / 10000;
-}
-
 function positiveInt(value: string | undefined) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return 0;
   return Math.floor(n);
 }
 
-export function buildCatalogPlan(
-  raw: OwletCatalogService[],
-  ngnPerUsd: number
-): CatalogPlan {
+function inferDripfeed(service: OwletCatalogService, typeLabel: string) {
+  if (flagEnabled(service.dripfeed)) return true;
+  const haystack = `${service.name || ""} ${service.category || ""} ${typeLabel}`.toLowerCase();
+  return haystack.includes("drip");
+}
+
+export function staleOfferCodes(
+  liveCodes: Iterable<string>,
+  existingCodes: Iterable<string>
+): string[] {
+  const live = new Set(
+    [...liveCodes].map((code) => String(code).trim()).filter(Boolean)
+  );
+  return [...existingCodes]
+    .map((code) => String(code).trim())
+    .filter((code) => code && !live.has(code));
+}
+
+export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
   const platformMap = new Map<string, CatalogPlatformRow>();
   const serviceMap = new Map<string, CatalogServiceRow>();
   const candidates: Array<{
@@ -329,7 +418,8 @@ export function buildCatalogPlan(
 
   for (const s of raw) {
     const typeLabel = (s.type || "Default").trim();
-    if (typeLabel.toLowerCase() !== ORDERABLE_TYPE) continue;
+    if (!isSupportedServiceType(typeLabel)) continue;
+    const serviceType = normalizeServiceType(typeLabel) || "Default";
 
     const rate = Number(s.rate);
     const min = positiveInt(s.min);
@@ -337,8 +427,9 @@ export function buildCatalogPlan(
     if (!Number.isFinite(rate) || rate <= 0) continue;
     if (min < 1 || max < min) continue;
 
-    const category = (s.category || s.name || "Other").trim();
-    const platformName = platformNameFor(`${category} ${s.name || ""}`);
+    const category = sanitizeCatalogText(s.category || s.name || "Other") || "Other";
+    const rawName = sanitizeCatalogText(s.name || category) || category;
+    const platformName = platformNameFor(`${category} ${rawName}`);
     const platformId = platformIdFor(platformName);
     if (!platformMap.has(platformId)) {
       platformMap.set(platformId, {
@@ -349,11 +440,10 @@ export function buildCatalogPlan(
       });
     }
 
-    const owletName = s.name || category;
     const { action, serviceName } = resolveActionAndLabel(
-      owletName,
+      rawName,
       platformName,
-      typeLabel,
+      serviceType,
       category
     );
 
@@ -368,27 +458,34 @@ export function buildCatalogPlan(
       });
     }
 
-    const rateKobo = koboPerUnit(rate, ngnPerUsd);
-    if (rateKobo <= 0) continue;
+    const refill = flagEnabled(s.refill);
+    const cancel = flagEnabled(s.cancel);
+    const dripfeed = inferDripfeed(s, serviceType);
 
     candidates.push({
-      label: offerLabel(owletName, platformName, typeLabel),
+      label: offerLabel(rawName, platformName, serviceType),
       row: {
         provider_code: String(s.service),
-        rate_kobo: rateKobo,
+        // Kept for NOT NULL / sort compatibility. Charging uses rate_ngn.
+        rate_kobo: Math.max(0.0001, (rate * 100) / 1000),
+        rate_ngn: rate,
         min_qty: min,
         max_qty: max,
-        quality_tier: typeLabel.toLowerCase().replace(/\s+/g, "-"),
+        quality_tier: serviceType.toLowerCase().replace(/\s+/g, "-"),
         is_active: true,
         service_key: serviceKey,
+        service_type: serviceType,
+        refill,
+        cancel,
+        dripfeed,
         metadata: {
-          provider: "owlet",
-          owlet_service: s.service,
-          owlet_type: typeLabel,
-          owlet_name: owletName,
-          owlet_rate_usd_per_1000: rate,
-          ngn_per_usd: ngnPerUsd,
-          markup: OWLET_MARKUP,
+          provider: "fulfillment",
+          service_id: s.service,
+          service_type: serviceType,
+          rate_ngn: rate,
+          refill,
+          cancel,
+          dripfeed,
           action,
         },
       },
@@ -402,14 +499,15 @@ export function buildCatalogPlan(
 
   const offers: CatalogOfferRow[] = candidates.map((c) => ({
     ...c.row,
-    name:
+    name: sanitizeCatalogText(
       (labelCounts.get(c.label) ?? 0) > 1
         ? `${c.label} #${c.row.provider_code}`
-        : c.label,
+        : c.label
+    ),
   }));
 
   offers.sort(
-    (a, b) => a.rate_kobo - b.rate_kobo || a.name.localeCompare(b.name)
+    (a, b) => a.rate_ngn - b.rate_ngn || a.name.localeCompare(b.name)
   );
 
   return {

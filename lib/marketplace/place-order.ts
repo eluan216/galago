@@ -4,7 +4,9 @@ import {
   isOwletServiceCode,
   owletAddOrder,
 } from "@/lib/providers/owlet";
-import { logServerError, validateTargetLink } from "@/lib/security/http";
+import { logServerError } from "@/lib/security/http";
+import { normalizeOrderInput } from "@/lib/marketplace/order-input";
+import { userFacingProviderError } from "@/lib/marketplace/whitelabel";
 
 const DISPATCH_CLAIM_MS = 120_000;
 const OFFER_ID =
@@ -23,7 +25,7 @@ export type PlaceOrderResult =
       providerOrderId: string | null;
     }
   | { ok: false; code: "invalid_target"; error: string }
-  | { ok: false; code: "invalid_request" }
+  | { ok: false; code: "invalid_request"; error?: string }
   | { ok: false; code: "offer_not_found" }
   | {
       ok: false;
@@ -38,6 +40,17 @@ export type PlaceOrderResult =
       balanceKobo: number;
     }
   | { ok: false; code: "rejected" };
+
+type OfferRow = {
+  id: string;
+  provider_code: string | null;
+  min_qty: number;
+  max_qty: number;
+  service_type: string | null;
+  dripfeed: boolean | null;
+  rate_ngn: number | string | null;
+  metadata: unknown;
+};
 
 type OrderRow = {
   id: string;
@@ -84,6 +97,12 @@ function claimTimestamp(metadata: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
+function offerServiceType(offer: OfferRow): string {
+  if (offer.service_type) return offer.service_type;
+  const meta = asRecord(offer.metadata).service_type;
+  return typeof meta === "string" && meta ? meta : "Default";
+}
+
 /**
  * Hold wallet funds and dispatch a marketplace order.
  * Uses the service-role client: hold_order is not executable by anon or authenticated.
@@ -91,29 +110,61 @@ function claimTimestamp(metadata: unknown): string | null {
 export async function placeMarketplaceOrder(input: {
   userId: string;
   offerId: string;
-  quantity: number;
-  targetLink: unknown;
+  quantity?: number;
+  targetLink?: unknown;
+  extras?: Record<string, unknown>;
   idempotencyKey: string;
 }): Promise<PlaceOrderResult> {
   if (!OFFER_ID.test(input.offerId)) return { ok: false, code: "invalid_request" };
-  if (!Number.isInteger(input.quantity) || input.quantity < 1) {
-    return { ok: false, code: "invalid_request" };
-  }
   const idempotencyKey = input.idempotencyKey.trim();
   if (!idempotencyKey || idempotencyKey.length > 200) {
     return { ok: false, code: "invalid_request" };
   }
 
-  const link = validateTargetLink(input.targetLink);
-  if (!link.ok) return { ok: false, code: "invalid_target", error: link.error };
-
   const admin = createAdminClient();
+  const offer = await loadOffer(admin, input.offerId);
+  if (!offer) return { ok: false, code: "offer_not_found" };
+
+  const normalized = normalizeOrderInput(
+    {
+      serviceType: offerServiceType(offer),
+      minQty: Number(offer.min_qty),
+      maxQty: Number(offer.max_qty),
+      dripfeed: Boolean(offer.dripfeed),
+    },
+    {
+      ...(input.extras || {}),
+      quantity: input.quantity ?? input.extras?.quantity,
+      target_link: input.targetLink ?? input.extras?.target_link ?? input.extras?.link,
+    }
+  );
+  if (!normalized.ok) {
+    if (/quantity must be between/i.test(normalized.error)) {
+      return {
+        ok: false,
+        code: "invalid_quantity",
+        minQty: Number(offer.min_qty),
+        maxQty: Number(offer.max_qty),
+      };
+    }
+    if (/link|url|host/i.test(normalized.error)) {
+      return { ok: false, code: "invalid_target", error: normalized.error };
+    }
+    return { ok: false, code: "invalid_request", error: normalized.error };
+  }
+
   const held = await holdOrder(admin, {
     userId: input.userId,
     offerId: input.offerId,
-    quantity: input.quantity,
-    targetLink: link.url,
+    quantity: normalized.value.quantity,
+    targetLink: normalized.value.targetLink,
     idempotencyKey,
+    metadata: {
+      billed_quantity: normalized.value.billedQuantity,
+      service_type: normalized.value.serviceType,
+      fulfillment: normalized.value.providerPayload,
+      details: normalized.value.publicDetails,
+    },
   });
   if (!held.ok) return held;
 
@@ -141,6 +192,22 @@ export async function placeMarketplaceOrder(input: {
   };
 }
 
+async function loadOffer(
+  admin: ReturnType<typeof createAdminClient>,
+  offerId: string
+): Promise<OfferRow | null> {
+  const { data, error } = await admin
+    .from("offers")
+    .select(
+      "id, provider_code, min_qty, max_qty, service_type, dripfeed, rate_ngn, metadata, is_active"
+    )
+    .eq("id", offerId)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load offer: ${error.message}`);
+  return (data as OfferRow | null) ?? null;
+}
+
 async function holdOrder(
   admin: ReturnType<typeof createAdminClient>,
   input: {
@@ -149,6 +216,7 @@ async function holdOrder(
     quantity: number;
     targetLink: string;
     idempotencyKey: string;
+    metadata: Record<string, unknown>;
   }
 ): Promise<
   | { ok: true; orderId: string; balanceAfterKobo: number | null }
@@ -160,6 +228,7 @@ async function holdOrder(
     p_quantity: input.quantity,
     p_target_link: input.targetLink,
     p_idempotency_key: input.idempotencyKey,
+    p_order_metadata: input.metadata,
   });
 
   if (error) {
@@ -262,7 +331,7 @@ async function dispatchHeldOrder(
   admin: ReturnType<typeof createAdminClient>,
   order: OrderRow
 ): Promise<MarketplaceDispatch> {
-  const remembered = asRecord(order.metadata).owlet_order_id;
+  const remembered = asRecord(order.metadata).fulfillment_order_id;
   if (typeof remembered === "string" && remembered && !order.provider_order_id) {
     await recordProviderOrder(admin, order, remembered, asRecord(order.metadata));
     return "sent";
@@ -284,11 +353,6 @@ async function dispatchHeldOrder(
     return fresh.provider_order_id ? "sent" : "pending";
   }
 
-  if (!order.target_link) {
-    await releaseDispatchClaim(admin, order.id, metadata, claimedAt);
-    return "failed";
-  }
-
   const { data: offer, error: offerError } = await admin
     .from("offers")
     .select("provider_code")
@@ -305,19 +369,28 @@ async function dispatchHeldOrder(
     return "skipped";
   }
 
+  const fulfillment = asRecord(metadata.fulfillment);
+  const payload: Record<string, string | number> = {
+    service: Number(code),
+  };
+  for (const [key, value] of Object.entries(fulfillment)) {
+    if (typeof value === "string" || typeof value === "number") {
+      payload[key] = value;
+    }
+  }
+  if (!payload.link && order.target_link) payload.link = order.target_link;
+  if (payload.quantity == null && order.quantity) payload.quantity = order.quantity;
+
   let providerOrderId: string | null = null;
   try {
     const added = await owletAddOrder({
       service: Number(code),
-      link: order.target_link,
-      quantity: Number(order.quantity),
+      ...payload,
     });
     providerOrderId = added.orderId;
     const marked: Record<string, unknown> = {
       ...metadata,
-      provider: "owlet",
-      owlet_service: Number(code),
-      owlet_order_id: providerOrderId,
+      fulfillment_order_id: providerOrderId,
     };
     const { error: markError } = await admin
       .from("orders")
@@ -331,7 +404,7 @@ async function dispatchHeldOrder(
     await recordProviderOrder(admin, order, providerOrderId, marked);
     return "sent";
   } catch (error) {
-    logServerError("owlet_dispatch", error);
+    logServerError("order_dispatch", error);
     if (providerOrderId) {
       throw error instanceof Error
         ? error
@@ -341,7 +414,7 @@ async function dispatchHeldOrder(
     await admin.from("order_events").insert({
       order_id: order.id,
       status: "held",
-      note: "Provider dispatch failed (held for retry)",
+      note: "Delivery dispatch failed (held for retry)",
     });
     return "failed";
   }
@@ -362,8 +435,7 @@ async function recordProviderOrder(
       provider_order_id: providerOrderId,
       metadata: {
         ...rest,
-        provider: "owlet",
-        owlet_order_id: providerOrderId,
+        fulfillment_order_id: providerOrderId,
       },
       updated_at: new Date().toISOString(),
     })
@@ -375,7 +447,7 @@ async function recordProviderOrder(
   await admin.from("order_events").insert({
     order_id: order.id,
     status: "processing",
-    note: `Dispatched to provider · ref ${providerOrderId}`,
+    note: `Sent for delivery · ref ${providerOrderId}`,
   });
 }
 
@@ -425,3 +497,5 @@ async function releaseDispatchClaim(
     .eq("metadata->>dispatch_claimed_at", claimedAt)
     .is("provider_order_id", null);
 }
+
+export { userFacingProviderError };

@@ -55,6 +55,9 @@ import {
   type CatalogCallback,
 } from "@/lib/telegram/catalog";
 import { logServerError, validateTargetLink } from "@/lib/security/http";
+import { startingTotalKobo } from "@/lib/marketplace/pricing";
+import { telegramSupportedType, normalizeServiceType } from "@/lib/marketplace/service-types";
+import { sanitizeCatalogText } from "@/lib/marketplace/whitelabel";
 import { rateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
@@ -84,6 +87,7 @@ type ChatState = {
   offer_id?: string;
   offer_name?: string;
   rate_kobo?: string;
+  service_type?: string;
   quantity?: number;
   target_link?: string;
   idempotency_key?: string;
@@ -306,13 +310,21 @@ async function showOffers(
   }
   const { data, error } = await admin
     .from("offers")
-    .select("id, name, rate_kobo")
+    .select("id, name, rate_ngn, min_qty, service_type")
     .eq("service_id", serviceId)
     .eq("is_active", true)
-    .order("rate_kobo")
+    .order("rate_ngn")
     .limit(200);
   if (error) throw new Error(`Could not load offers: ${error.message}`);
-  const rows = data || [];
+  const rows = (data || []).map((row) => ({
+    id: String(row.id),
+    name: sanitizeCatalogText(String(row.name || "Option")),
+    starting_total_kobo: startingTotalKobo({
+      rateNgn: row.rate_ngn || 0,
+      minQty: Number(row.min_qty) || 1,
+      serviceType: String(row.service_type || "Default"),
+    }),
+  }));
   const keyboard = offerKeyboard(String(service.platform_id), serviceId, rows, page);
   if (!keyboard) {
     await present(view, htmlNotice("That service has no options right now."), menuKeyboard());
@@ -573,7 +585,7 @@ async function handleCommand(
 async function loadActiveOffer(admin: Admin, offerId: string) {
   const { data, error } = await admin
     .from("offers")
-    .select("id, name, rate_kobo, min_qty, max_qty, service_id, is_active")
+    .select("id, name, rate_ngn, min_qty, max_qty, service_id, service_type, is_active")
     .eq("id", offerId)
     .eq("is_active", true)
     .maybeSingle();
@@ -582,10 +594,11 @@ async function loadActiveOffer(admin: Admin, offerId: string) {
   const serviceId = typeof data.service_id === "string" ? data.service_id.toLowerCase() : "";
   return {
     id: String(data.id),
-    name: String(data.name || "Order"),
-    rate_kobo: data.rate_kobo as number | string,
+    name: sanitizeCatalogText(String(data.name || "Order")),
+    rate_kobo: data.rate_ngn as number | string,
     min_qty: Number(data.min_qty),
     max_qty: Number(data.max_qty),
+    service_type: String(data.service_type || "Default"),
     service_id: UUID_TEXT.test(serviceId) ? serviceId : undefined,
   };
 }
@@ -607,6 +620,39 @@ async function showQuantity(
     await present(view, htmlNotice("That option is no longer available. Send /order to choose another."), menuKeyboard());
     return;
   }
+  const serviceType = normalizeServiceType(offer.service_type) || "Default";
+  if (!telegramSupportedType(serviceType)) {
+    await present(
+      view,
+      htmlNotice("This option needs extra details. Open the Galago app to place it."),
+      menuKeyboard()
+    );
+    return;
+  }
+  if (serviceType === "Package") {
+    const next: ChatState = {
+      ...state,
+      action: "marketplace_order",
+      step: "target",
+      offer_id: offer.id,
+      offer_name: plainText(offer.name, 200),
+      rate_kobo: String(offer.rate_kobo),
+      service_type: serviceType,
+      service_id: offer.service_id,
+      quantity: offer.min_qty,
+      target_link: undefined,
+      preview_kobo: undefined,
+    };
+    await renderFlow(
+      admin,
+      telegramUserId,
+      next,
+      view,
+      targetCard({ name: offer.name, quantity: offer.min_qty }),
+      targetKeyboard()
+    );
+    return;
+  }
   const next: ChatState = {
     ...state,
     action: "marketplace_order",
@@ -614,6 +660,7 @@ async function showQuantity(
     offer_id: offer.id,
     offer_name: plainText(offer.name, 200),
     rate_kobo: String(offer.rate_kobo),
+    service_type: serviceType,
     service_id: offer.service_id,
     quantity: undefined,
     target_link: undefined,
@@ -627,7 +674,11 @@ async function showQuantity(
     view,
     quantityCard({
       name: offer.name,
-      rateKobo: offer.rate_kobo,
+      rateKobo: startingTotalKobo({
+        rateNgn: offer.rate_kobo,
+        minQty: offer.min_qty,
+        serviceType: offer.service_type,
+      }),
       min: offer.min_qty,
       max: offer.max_qty,
     }),
@@ -665,6 +716,7 @@ async function applyQuantity(
     action: "marketplace_order",
     offer_name: plainText(offer.name, 200),
     rate_kobo: String(offer.rate_kobo),
+    service_type: offer.service_type,
     service_id: offer.service_id,
     quantity,
     step: "target",
@@ -695,7 +747,11 @@ async function handleTarget(
     );
     return;
   }
-  const total = orderHoldKobo(state.rate_kobo, state.quantity || 0);
+  const total = orderHoldKobo(
+    state.rate_kobo,
+    state.quantity || 0,
+    state.service_type || "Default"
+  );
   if (!total || !state.offer_name || !state.quantity) {
     await saveState(admin, telegramUserId, {});
     await present(view, htmlNotice("That order expired. Send /order to start again."), menuKeyboard());
@@ -830,7 +886,11 @@ async function placeFromState(
     return;
   }
 
-  const preview = orderHoldKobo(offer.rate_kobo, state.quantity);
+  const preview = orderHoldKobo(
+    offer.rate_kobo,
+    state.quantity,
+    offer.service_type
+  );
   if (!preview) {
     await saveState(admin, telegramUserId, {});
     await present(view, htmlNotice("That price is no longer valid. Send /order to start again."), menuKeyboard());
@@ -844,6 +904,7 @@ async function placeFromState(
         ...state,
         offer_name: plainText(offer.name, 200),
         rate_kobo: String(offer.rate_kobo),
+        service_type: offer.service_type,
         preview_kobo: preview,
         step: "confirm",
       },
@@ -991,6 +1052,7 @@ async function selectOffer(
       offer_id: offer.id,
       offer_name: plainText(offer.name, 200),
       rate_kobo: String(offer.rate_kobo),
+      service_type: offer.service_type,
       service_id: offer.service_id,
       idempotency_key: randomUUID(),
       card_message_id: view.messageId,

@@ -6,6 +6,12 @@ import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
 import { translate } from "@/lib/dashboard-language";
+import {
+  fieldsForServiceType,
+  normalizeServiceType,
+  SUBSCRIPTION_DELAYS,
+  type OrderField,
+} from "@/lib/marketplace/service-types";
 
 type Platform = { id: string; name: string };
 type Service = {
@@ -19,11 +25,15 @@ type Service = {
 type Offer = {
   id: string;
   name: string;
-  rate_kobo: number;
   min_qty: number;
   max_qty: number;
   quality_tier: string | null;
   service_id: string;
+  service_type: string;
+  refill: boolean;
+  cancel: boolean;
+  dripfeed: boolean;
+  starting_total_kobo: number;
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -58,19 +68,10 @@ function formatNaira(kobo: number) {
   }).format(kobo / 100);
 }
 
-function formatUnitNaira(kobo: number) {
-  return new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
-  }).format(kobo / 100);
-}
-
 const inputClass =
   "w-full bg-[var(--of)] border-2 border-[var(--ink)]/15 rounded-xl px-3.5 py-2.5 text-[14px] text-[var(--ink)] focus:outline-none focus:border-[var(--bl)] transition";
 
-const FORCE_SYNC_KEY = "galago_catalog_force_v2";
+const FORCE_SYNC_KEY = "galago_catalog_force_v3";
 
 export default function NewOrderPage() {
   const locale = useDashboardLanguage();
@@ -86,11 +87,34 @@ export default function NewOrderPage() {
   const [offerQuery, setOfferQuery] = useState("");
   const [quantity, setQuantity] = useState(100);
   const [targetLink, setTargetLink] = useState("");
+  const [comments, setComments] = useState("");
+  const [username, setUsername] = useState("");
+  const [usernames, setUsernames] = useState("");
+  const [hashtag, setHashtag] = useState("");
+  const [hashtags, setHashtags] = useState("");
+  const [media, setMedia] = useState("");
+  const [groups, setGroups] = useState("");
+  const [keywords, setKeywords] = useState("");
+  const [answerNumber, setAnswerNumber] = useState(1);
+  const [minQty, setMinQty] = useState(10);
+  const [maxQty, setMaxQty] = useState(20);
+  const [posts, setPosts] = useState(1);
+  const [oldPosts, setOldPosts] = useState("");
+  const [delay, setDelay] = useState(0);
+  const [expiry, setExpiry] = useState("");
+  const [runs, setRuns] = useState("");
+  const [interval, setInterval] = useState("");
+  const [country, setCountry] = useState("NG");
+  const [device, setDevice] = useState(5);
+  const [trafficType, setTrafficType] = useState(3);
+  const [googleKeyword, setGoogleKeyword] = useState("");
+  const [referringUrl, setReferringUrl] = useState("");
   const [loadingOffers, setLoadingOffers] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [totalKobo, setTotalKobo] = useState(0);
 
   const loadCatalogue = useCallback(async () => {
     const supabase = createClient();
@@ -221,7 +245,6 @@ export default function NewOrderPage() {
     );
   }, [platform, action, servicesForPlatform]);
 
-  // Auto-pick the only service for an action so users land on options faster
   useEffect(() => {
     if (servicesForStep.length === 1 && serviceId !== servicesForStep[0]!.id) {
       const only = servicesForStep[0]!;
@@ -243,15 +266,15 @@ export default function NewOrderPage() {
     setOfferQuery("");
     if (!nextServiceId) return;
     setLoadingOffers(true);
-    const supabase = createClient();
-    const { data } = await supabase
-      .from("offers")
-      .select("id, name, rate_kobo, min_qty, max_qty, quality_tier, service_id")
-      .eq("service_id", nextServiceId)
-      .eq("is_active", true)
-      .order("rate_kobo")
-      .limit(500);
-    setOffers((data as Offer[]) || []);
+    try {
+      const res = await fetch(
+        `/api/catalog/offers?service_id=${encodeURIComponent(nextServiceId)}`
+      );
+      const data = await res.json();
+      setOffers((data.offers as Offer[]) || []);
+    } catch {
+      setOffers([]);
+    }
     setLoadingOffers(false);
   }
 
@@ -273,17 +296,96 @@ export default function NewOrderPage() {
   }
 
   const selectedOffer = offers.find((o) => o.id === offerId);
-  const totalKobo = selectedOffer
-    ? Math.max(1, Math.ceil(selectedOffer.rate_kobo * quantity))
-    : 0;
+  const serviceType = normalizeServiceType(selectedOffer?.service_type) || "Default";
+  const fields: OrderField[] = selectedOffer
+    ? fieldsForServiceType(serviceType, { dripfeed: selectedOffer.dripfeed })
+    : [];
+
+  const orderBody = useMemo(() => {
+    if (!selectedOffer) return null;
+    return {
+      offer_id: selectedOffer.id,
+      quantity,
+      target_link: targetLink.trim(),
+      comments,
+      username,
+      usernames,
+      hashtag,
+      hashtags,
+      media,
+      groups,
+      keywords,
+      answer_number: answerNumber,
+      min: minQty,
+      max: maxQty,
+      posts,
+      old_posts: oldPosts,
+      delay,
+      expiry,
+      runs,
+      interval,
+      country,
+      device,
+      type_of_traffic: trafficType,
+      google_keyword: googleKeyword,
+      referring_url: referringUrl,
+    };
+  }, [
+    selectedOffer,
+    quantity,
+    targetLink,
+    comments,
+    username,
+    usernames,
+    hashtag,
+    hashtags,
+    media,
+    groups,
+    keywords,
+    answerNumber,
+    minQty,
+    maxQty,
+    posts,
+    oldPosts,
+    delay,
+    expiry,
+    runs,
+    interval,
+    country,
+    device,
+    trafficType,
+    googleKeyword,
+    referringUrl,
+  ]);
+
+  useEffect(() => {
+    if (!orderBody) {
+      setTotalKobo(0);
+      return;
+    }
+    let cancelled = false;
+    const handle = window.setTimeout(async () => {
+      try {
+        const res = await fetch("/api/orders/quote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(orderBody),
+        });
+        const data = await res.json();
+        if (!cancelled) setTotalKobo(res.ok ? Number(data.total_kobo) || 0 : 0);
+      } catch {
+        if (!cancelled) setTotalKobo(0);
+      }
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [orderBody]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!offerId || !selectedOffer) return;
-    if (!targetLink.trim()) {
-      setError(t("Target link is required"));
-      return;
-    }
+    if (!offerId || !selectedOffer || !orderBody) return;
 
     setLoading(true);
     setError(null);
@@ -292,11 +394,7 @@ export default function NewOrderPage() {
       const res = await fetch("/api/orders/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          offer_id: offerId,
-          quantity,
-          target_link: targetLink.trim(),
-        }),
+        body: JSON.stringify(orderBody),
       });
 
       const data = await res.json();
@@ -308,11 +406,7 @@ export default function NewOrderPage() {
               t("Insufficient balance. Fund your wallet first.")
           );
         } else {
-          setError(
-            data.error ||
-              (data.detail ? `${data.error || "Failed"}: ${data.detail}` : null) ||
-              "Failed to place order"
-          );
+          setError(data.error || "Failed to place order");
         }
         setLoading(false);
         return;
@@ -323,6 +417,10 @@ export default function NewOrderPage() {
       setError("Network error");
       setLoading(false);
     }
+  }
+
+  function show(field: OrderField) {
+    return fields.includes(field);
   }
 
   return (
@@ -478,7 +576,11 @@ export default function NewOrderPage() {
               onChange={(e) => {
                 setOfferId(e.target.value);
                 const o = offers.find((x) => x.id === e.target.value);
-                if (o) setQuantity(o.min_qty);
+                if (o) {
+                  setQuantity(o.min_qty);
+                  setMinQty(o.min_qty);
+                  setMaxQty(Math.min(o.max_qty, Math.max(o.min_qty, o.min_qty * 2)));
+                }
               }}
               required
               className={inputClass}
@@ -489,7 +591,7 @@ export default function NewOrderPage() {
               </option>
               {filteredOffers.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.name} · {formatUnitNaira(o.rate_kobo)} {t("per unit")}
+                  {o.name} · {t("from")} {formatNaira(o.starting_total_kobo)}
                 </option>
               ))}
             </select>
@@ -503,51 +605,376 @@ export default function NewOrderPage() {
                 {t("No options match your search.")}
               </p>
             )}
-            {!loadingOffers && offers.length > 0 && (
-              <p className="text-[11px] text-[var(--mu)]">
-                {t("Prices are in naira per unit — provider rate plus margin.")}
-              </p>
-            )}
           </div>
         )}
 
         {selectedOffer && (
           <>
-            <div>
-              <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
-                {t("Quantity")} ({selectedOffer.min_qty}–{selectedOffer.max_qty})
-              </label>
-              <input
-                type="number"
-                value={quantity}
-                onChange={(e) => setQuantity(Number(e.target.value))}
-                min={selectedOffer.min_qty}
-                max={selectedOffer.max_qty}
-                required
-                className={inputClass}
-              />
-            </div>
+            {show("quantity") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Quantity")} ({selectedOffer.min_qty}–{selectedOffer.max_qty})
+                </label>
+                <input
+                  type="number"
+                  value={quantity}
+                  onChange={(e) => setQuantity(Number(e.target.value))}
+                  min={selectedOffer.min_qty}
+                  max={selectedOffer.max_qty}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
 
-            <div>
-              <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
-                {t("Target link")}
-              </label>
-              <input
-                type="url"
-                value={targetLink}
-                onChange={(e) => setTargetLink(e.target.value)}
-                placeholder="https://…"
-                required
-                className={inputClass}
-              />
-            </div>
+            {show("link") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Target link")}
+                </label>
+                <input
+                  type="url"
+                  value={targetLink}
+                  onChange={(e) => setTargetLink(e.target.value)}
+                  placeholder="https://…"
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("comments") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Comments")} ({selectedOffer.min_qty}–{selectedOffer.max_qty})
+                </label>
+                <textarea
+                  value={comments}
+                  onChange={(e) => setComments(e.target.value)}
+                  rows={5}
+                  required
+                  placeholder={t("One comment per line")}
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("username") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Username")}
+                </label>
+                <input
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("usernames") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Usernames")}
+                </label>
+                <textarea
+                  value={usernames}
+                  onChange={(e) => setUsernames(e.target.value)}
+                  rows={4}
+                  required
+                  placeholder={t("One username per line")}
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("hashtag") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Hashtag")}
+                </label>
+                <input
+                  value={hashtag}
+                  onChange={(e) => setHashtag(e.target.value)}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("hashtags") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Hashtags")}
+                </label>
+                <textarea
+                  value={hashtags}
+                  onChange={(e) => setHashtags(e.target.value)}
+                  rows={3}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("media") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Media link")}
+                </label>
+                <input
+                  type="url"
+                  value={media}
+                  onChange={(e) => setMedia(e.target.value)}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("groups") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Groups")}
+                </label>
+                <textarea
+                  value={groups}
+                  onChange={(e) => setGroups(e.target.value)}
+                  rows={3}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("keywords") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Keywords")}
+                </label>
+                <textarea
+                  value={keywords}
+                  onChange={(e) => setKeywords(e.target.value)}
+                  rows={3}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("answer_number") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Poll answer number")}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={answerNumber}
+                  onChange={(e) => setAnswerNumber(Number(e.target.value))}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("min") && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                    {t("Min")}
+                  </label>
+                  <input
+                    type="number"
+                    value={minQty}
+                    onChange={(e) => setMinQty(Number(e.target.value))}
+                    min={selectedOffer.min_qty}
+                    max={selectedOffer.max_qty}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                    {t("Max")}
+                  </label>
+                  <input
+                    type="number"
+                    value={maxQty}
+                    onChange={(e) => setMaxQty(Number(e.target.value))}
+                    min={selectedOffer.min_qty}
+                    max={selectedOffer.max_qty}
+                    required
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            )}
+
+            {show("posts") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Future posts")}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={posts}
+                  onChange={(e) => setPosts(Number(e.target.value))}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("delay") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Delay (minutes)")}
+                </label>
+                <select
+                  value={delay}
+                  onChange={(e) => setDelay(Number(e.target.value))}
+                  className={inputClass}
+                >
+                  {SUBSCRIPTION_DELAYS.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {show("expiry") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Expiry (optional, d/m/yyyy)")}
+                </label>
+                <input
+                  value={expiry}
+                  onChange={(e) => setExpiry(e.target.value)}
+                  placeholder="31/12/2026"
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("runs") && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                    {t("Drip-feed runs (optional)")}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={runs}
+                    onChange={(e) => setRuns(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                    {t("Interval minutes")}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={interval}
+                    onChange={(e) => setInterval(e.target.value)}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+            )}
+
+            {show("country") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Country")}
+                </label>
+                <input
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {show("device") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Device")}
+                </label>
+                <select
+                  value={device}
+                  onChange={(e) => setDevice(Number(e.target.value))}
+                  className={inputClass}
+                >
+                  <option value={1}>{t("Desktop")}</option>
+                  <option value={2}>{t("Mobile (Android)")}</option>
+                  <option value={3}>{t("Mobile (iOS)")}</option>
+                  <option value={4}>{t("Mixed mobile")}</option>
+                  <option value={5}>{t("Mixed mobile and desktop")}</option>
+                </select>
+              </div>
+            )}
+
+            {show("type_of_traffic") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Traffic type")}
+                </label>
+                <select
+                  value={trafficType}
+                  onChange={(e) => setTrafficType(Number(e.target.value))}
+                  className={inputClass}
+                >
+                  <option value={1}>{t("Google keyword")}</option>
+                  <option value={2}>{t("Custom referrer")}</option>
+                  <option value={3}>{t("Blank referrer")}</option>
+                </select>
+              </div>
+            )}
+
+            {trafficType === 1 && show("google_keyword") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Google keyword")}
+                </label>
+                <input
+                  value={googleKeyword}
+                  onChange={(e) => setGoogleKeyword(e.target.value)}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
+
+            {trafficType === 2 && show("referring_url") && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
+                  {t("Referring URL")}
+                </label>
+                <input
+                  type="url"
+                  value={referringUrl}
+                  onChange={(e) => setReferringUrl(e.target.value)}
+                  required
+                  className={inputClass}
+                />
+              </div>
+            )}
 
             <div className="bg-[var(--of)] border-2 border-[var(--ink)]/10 rounded-xl px-4 py-3 flex justify-between items-center">
               <span className="text-[var(--mu)] text-[13px] font-semibold">
                 {t("Total (held)")}
               </span>
               <span className="text-lg font-black tabular-nums">
-                {formatNaira(totalKobo)}
+                {totalKobo ? formatNaira(totalKobo) : "—"}
               </span>
             </div>
           </>

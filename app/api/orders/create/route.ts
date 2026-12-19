@@ -1,12 +1,14 @@
 /**
  * POST /api/orders/create
- * Holds wallet funds, then dispatches to Owlet when that provider is enabled.
+ * Holds wallet funds, then dispatches fulfilment when enabled.
+ * Prices are always calculated on the server.
  */
 
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { placeMarketplaceOrder } from "@/lib/marketplace/place-order";
+import { userFacingErrorMessage } from "@/lib/marketplace/whitelabel";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
@@ -26,18 +28,18 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const body = await req.json();
-    const { offer_id, quantity, target_link, idempotency_key } = body ?? {};
+    const body = (await req.json()) as Record<string, unknown>;
     const key =
-      typeof idempotency_key === "string" && idempotency_key.trim()
-        ? idempotency_key.trim()
+      typeof body.idempotency_key === "string" && body.idempotency_key.trim()
+        ? body.idempotency_key.trim()
         : randomUUID();
 
     const placed = await placeMarketplaceOrder({
       userId: user.id,
-      offerId: typeof offer_id === "string" ? offer_id : "",
-      quantity: Number(quantity),
-      targetLink: target_link,
+      offerId: typeof body.offer_id === "string" ? body.offer_id : "",
+      quantity: body.quantity == null ? undefined : Number(body.quantity),
+      targetLink: body.target_link,
+      extras: body,
       idempotencyKey: key,
     });
 
@@ -46,7 +48,12 @@ export async function POST(req: NextRequest) {
         case "invalid_target":
           return apiError(400, placed.error);
         case "invalid_request":
-          return apiError(400, "offer_id and quantity are required");
+          return apiError(
+            400,
+            userFacingErrorMessage(
+              placed.error || "Please check the order details and try again."
+            )
+          );
         case "offer_not_found":
           return apiError(404, "Offer not found");
         case "invalid_quantity":
@@ -79,10 +86,8 @@ export async function POST(req: NextRequest) {
       status: placed.status,
       amount_kobo: placed.amountKobo,
       balance_after_kobo: placed.balanceAfterKobo,
-      provider: {
-        dispatched: placed.dispatch === "sent",
-        provider: placed.dispatch === "sent" ? "owlet" : undefined,
-        provider_order_id: placed.providerOrderId || undefined,
+      delivery: {
+        started: placed.dispatch === "sent",
       },
     });
   } catch (err) {

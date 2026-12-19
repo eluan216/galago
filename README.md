@@ -76,6 +76,8 @@ never commit `.env.local`, provider credentials, or service-role keys.
 | `TELEGRAM_BOT_TOKEN` | Telegram bot token from BotFather; server-side only |
 | `TELEGRAM_WEBHOOK_SECRET` | Random webhook secret configured with Telegram's `setWebhook` |
 | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | Optional bot username without `@`, for dashboard links |
+| `GALAGO_ORDER_PROFIT_NGN` | Silent flat marketplace profit per order, in naira. Default `1000` |
+| `GALAGO_PROVIDER_BALANCE_ALERT_NGN` | Admin alert threshold for the fulfilment wallet. Default `5000` |
 | `CRON_SECRET` | Bearer secret for `GET /api/cron/orders-sync`. Required in production |
 | `ADMIN_API_SECRET` | Value for the `x-galago-admin-secret` header on ops routes |
 | `ADMIN_USER_IDS` | Comma-separated bootstrap operator user ids. Initial operator: `fa41432f-e7c1-4e61-8766-402efefae23d` |

@@ -295,7 +295,19 @@ describe("orders sync and stuck-order routes", () => {
         return jsonResponse({ ok: true, result: { message_id: 1 } });
       }
       if (url.includes("theowlet.com")) {
+        const body = String(init?.body || "");
+        if (body.includes("action=balance")) {
+          return jsonResponse({ balance: "25000", currency: "NGN" });
+        }
+        if (body.includes("orders=")) {
+          return jsonResponse({
+            "55": { status: options?.owletStatus ?? "Completed" },
+          });
+        }
         return jsonResponse({ status: options?.owletStatus ?? "Completed" });
+      }
+      if (url.includes("/rest/v1/provider_balance_alerts")) {
+        return jsonResponse([{ id: true }]);
       }
       if (url.includes("/rest/v1/rpc/")) {
         return jsonResponse({ ok: true });
@@ -392,7 +404,7 @@ describe("orders sync and stuck-order routes", () => {
           const body = await response.json();
           assert.equal(response.status, 200);
           assert.equal(body.skipped, true);
-          assert.equal(body.reason, "owlet_off");
+          assert.equal(body.reason, "fulfillment_off");
           assert.equal(body.stuck_held.ok, true);
           assert.equal(body.stuck_held.count, 1);
           assert.equal(body.stuck_held.orders[0].id, "stuck-1");

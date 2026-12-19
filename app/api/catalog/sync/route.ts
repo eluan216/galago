@@ -1,8 +1,7 @@
 /**
  * POST /api/catalog/sync
- * Pull Owlet's live service list and upsert it into platforms → services →
- * offers at Owlet's rate + 10%. Throttled to once every 6 hours; safe to call
- * on every visit to the new-order page.
+ * Pull the live service list and upsert it into platforms → services →
+ * offers. Rates are stored as NGN. Throttled to once every 6 hours.
  *
  * Body { force: true } skips the TTL. Only an admin session or admin secret
  * may force a rebuild.
@@ -17,8 +16,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isOwletEnabled, owletServices } from "@/lib/providers/owlet";
-import { buildCatalogPlan } from "@/lib/providers/owlet-catalog";
-import { getUsdRates } from "@/lib/fx-rates";
+import {
+  buildCatalogPlan,
+  staleOfferCodes,
+} from "@/lib/providers/owlet-catalog";
+import { orderProfitKobo } from "@/lib/marketplace/pricing";
+import { CATALOG_UNAVAILABLE, SERVICE_UNAVAILABLE } from "@/lib/marketplace/whitelabel";
 import { requireAdminRequest } from "@/lib/security/admin-session";
 import { isCronAuthorized } from "@/lib/security/cron";
 import { apiError, logServerError } from "@/lib/security/http";
@@ -28,23 +31,78 @@ export const maxDuration = 60;
 
 const SYNC_TTL_MS = 6 * 60 * 60 * 1000;
 const OFFER_CHUNK = 400;
-const FALLBACK_NGN_PER_USD = 1600;
 
-async function ngnPerUsd() {
-  const configured = Number(
-    process.env.OWLET_NGN_RATE || process.env.USDT_NGN_RATE || 0
+async function pruneStaleOffers(
+  admin: SupabaseClient,
+  liveCodes: string[]
+): Promise<number> {
+  const { data, error } = await admin
+    .from("offers")
+    .select("id, provider_code")
+    .eq("is_active", true);
+  if (error) throw error;
+  const stale = staleOfferCodes(
+    liveCodes,
+    (data || []).map((row) => String(row.provider_code || ""))
   );
-  let market = 0;
-  try {
-    const { usdRates } = await getUsdRates();
-    market = Number(usdRates.NGN) || 0;
-  } catch {
-    // Fall back to the configured rate below.
+  if (!stale.length) return 0;
+  const staleIds = (data || [])
+    .filter((row) => stale.includes(String(row.provider_code || "")))
+    .map((row) => row.id);
+  for (let i = 0; i < staleIds.length; i += OFFER_CHUNK) {
+    const { error: updateError } = await admin
+      .from("offers")
+      .update({ is_active: false })
+      .in("id", staleIds.slice(i, i + OFFER_CHUNK));
+    if (updateError) throw updateError;
   }
-  const candidates = [configured, market].filter(
-    (n) => Number.isFinite(n) && n > 0
+  return staleIds.length;
+}
+
+async function deactivateEmptyCatalog(admin: SupabaseClient) {
+  const { data: activeOffers, error } = await admin
+    .from("offers")
+    .select("service_id")
+    .eq("is_active", true);
+  if (error) throw error;
+  const liveServiceIds = new Set(
+    (activeOffers || [])
+      .map((row) => row.service_id)
+      .filter((id): id is string => typeof id === "string")
   );
-  return candidates.length ? Math.max(...candidates) : FALLBACK_NGN_PER_USD;
+
+  const { data: services, error: serviceError } = await admin
+    .from("services")
+    .select("id, platform_id")
+    .eq("is_active", true);
+  if (serviceError) throw serviceError;
+
+  const emptyServices = (services || [])
+    .filter((row) => !liveServiceIds.has(row.id))
+    .map((row) => row.id);
+  if (emptyServices.length) {
+    await admin.from("services").update({ is_active: false }).in("id", emptyServices);
+  }
+
+  const livePlatforms = new Set(
+    (services || [])
+      .filter((row) => liveServiceIds.has(row.id) && row.platform_id)
+      .map((row) => row.platform_id as string)
+  );
+  const { data: platforms, error: platformError } = await admin
+    .from("platforms")
+    .select("id")
+    .eq("is_active", true);
+  if (platformError) throw platformError;
+  const emptyPlatforms = (platforms || [])
+    .map((row) => row.id as string)
+    .filter((id) => !livePlatforms.has(id));
+  if (emptyPlatforms.length) {
+    await admin
+      .from("platforms")
+      .update({ is_active: false })
+      .in("id", emptyPlatforms);
+  }
 }
 
 async function runSync(admin: SupabaseClient, force: boolean) {
@@ -69,24 +127,29 @@ async function runSync(admin: SupabaseClient, force: boolean) {
 
     if (!isOwletEnabled()) {
       return NextResponse.json(
-        {
-          error:
-            "Live catalogue is unavailable until Owlet is configured.",
-        },
+        { error: CATALOG_UNAVAILABLE },
         { status: 503 }
       );
     }
 
-    const fx = await ngnPerUsd();
     const live = await owletServices();
-    const plan = buildCatalogPlan(live, fx);
+    const plan = buildCatalogPlan(live);
 
     if (plan.offers.length === 0) {
       return NextResponse.json(
-        { error: "Owlet returned no orderable services" },
+        { error: SERVICE_UNAVAILABLE },
         { status: 502 }
       );
     }
+
+    await admin.from("galago_settings").upsert(
+      {
+        key: "order_profit_kobo",
+        value: String(orderProfitKobo()),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "key" }
+    );
 
     const { error: platformError } = await admin
       .from("platforms")
@@ -127,13 +190,19 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       if (error) throw error;
     }
 
+    const pruned = await pruneStaleOffers(
+      admin,
+      plan.offers.map((offer) => offer.provider_code)
+    );
+    await deactivateEmptyCatalog(admin);
+
     await admin.from("catalog_sync").upsert(
       {
         provider: "owlet",
         synced_at: new Date().toISOString(),
         service_count: offers.length,
-        fx_rate: fx,
-        note: `${plan.platforms.length} platforms, ${plan.services.length} services`,
+        fx_rate: null,
+        note: `${plan.platforms.length} platforms, ${plan.services.length} services, pruned ${pruned}`,
         refresh_requested_at: null,
       },
       { onConflict: "provider" }
@@ -145,7 +214,7 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       platforms: plan.platforms.length,
       services: plan.services.length,
       offers: offers.length,
-      fx_rate: fx,
+      pruned,
       synced_at: new Date().toISOString(),
     });
   } catch (err) {

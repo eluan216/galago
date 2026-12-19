@@ -172,7 +172,7 @@ export function serviceKeyboard(
 export function offerKeyboard(
   platformId: string,
   serviceId: string,
-  rows: Array<{ id: string; name: string; rate_kobo: number | string }>,
+  rows: Array<{ id: string; name: string; starting_total_kobo: number | string }>,
   page: number
 ): { text: string; keyboard: InlineKeyboard } | null {
   if (!PLATFORM_ID.test(platformId) || !UUID_TEXT.test(serviceId)) return null;
@@ -181,7 +181,7 @@ export function offerKeyboard(
   const window = clampPage(page, usable.length);
   const visible = usable.slice(window.start, window.start + CATALOG_PAGE_SIZE);
   const buttons = visible.map((row) => ({
-    text: buttonLabel(`${row.name} · ${formatUnitNaira(row.rate_kobo)}`),
+    text: buttonLabel(`${row.name} · ${formatUnitNaira(row.starting_total_kobo)}`),
     callback_data: `of:${row.id.toLowerCase()}`,
   }));
   return {

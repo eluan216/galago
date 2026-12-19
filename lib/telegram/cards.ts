@@ -89,7 +89,7 @@ export function offerListCard(serviceName: string, page: number, pages: number):
   return [
     `<b>${htmlText(serviceName, 80)}</b>`,
     `Choose an option · ${page} of ${pages}`,
-    "Prices are per unit, before the order total is rounded up.",
+    "Prices are Galago totals for the starting quantity.",
   ].join("\n");
 }
 
@@ -101,7 +101,7 @@ export function quantityCard(input: {
 }): string {
   return [
     `<b>${htmlText(input.name, 160)}</b>`,
-    `${unit(input.rateKobo)} per unit. The total rounds up to the next kobo.`,
+    `From <b>${unit(input.rateKobo)}</b>. The order total is shown before you confirm.`,
     "",
     `Send a whole number from <b>${input.min.toLocaleString("en-NG")}</b> to <b>${input.max.toLocaleString("en-NG")}</b>, or tap a quantity.`,
   ].join("\n");
