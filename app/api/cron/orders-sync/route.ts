@@ -1,6 +1,7 @@
 /**
  * GET /api/cron/orders-sync
  * Bulk-poll provider status for open marketplace orders and settle/release.
+ * Uses the provider batch status API (up to 100 ids per call).
  * Also reports orders still held with no provider dispatch past
  * STUCK_HELD_MINUTES (default 15). Optional Resend / Telegram alerts never
  * block the sync.
@@ -10,16 +11,14 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { notifyStuckHeldOrders, type StuckOrderAlertResult } from "@/lib/ops/alerts";
+import { refreshProviderBalanceAlert } from "@/lib/ops/provider-balance";
 import {
   emptyStuckHeldReport,
   loadStuckHeldOrders,
   type StuckHeldReport,
 } from "@/lib/ops/stuck-orders";
-import {
-  isOwletEnabled,
-  mapOwletStatus,
-  owletOrderStatus,
-} from "@/lib/providers/owlet";
+import { isOwletEnabled } from "@/lib/providers/owlet";
+import { syncOpenProviderOrders } from "@/lib/marketplace/sync-orders";
 import { isCronAuthorized } from "@/lib/security/cron";
 import { apiError, logServerError } from "@/lib/security/http";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -51,7 +50,6 @@ export async function GET(req: NextRequest) {
       });
     } catch (error) {
       logServerError("cron_stuck_held", error);
-      // Keep provider sync running when the held-order check cannot be read.
       stuck = { ...emptyStuckHeldReport(), ok: false, count: 0, orders: [] };
       alert = { email: "skipped", telegram: "skipped" };
     }
@@ -60,11 +58,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         skipped: true,
-        reason: "owlet_off",
+        reason: "fulfillment_off",
         stuck_held: stuck,
         alert,
       });
     }
+
+    const providerBalance = await refreshProviderBalanceAlert(admin);
 
     const { data: open, error } = await admin
       .from("orders")
@@ -72,7 +72,7 @@ export async function GET(req: NextRequest) {
       .in("status", ["held", "processing", "partial"])
       .not("provider_order_id", "is", null)
       .order("updated_at", { ascending: true })
-      .limit(40);
+      .limit(100);
 
     if (error) {
       logServerError("cron_orders_list", error);
@@ -82,73 +82,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const results: Array<Record<string, unknown>> = [];
-
-    for (const order of open || []) {
-      try {
-        const remote = await owletOrderStatus(String(order.provider_order_id));
-        if (remote.error) {
-          results.push({ id: order.id, error: "provider_status" });
-          continue;
-        }
-        const mapped = mapOwletStatus(remote.status);
-
-        if (mapped.action === "settle_partial") {
-          const remains = Number(remote.remains);
-          const delivered = Number.isFinite(remains)
-            ? Math.min(
-                order.quantity,
-                Math.max(0, order.quantity - Math.floor(remains))
-              )
-            : null;
-          if (delivered !== null && delivered < order.quantity) {
-            await admin.rpc("settle_partial_order", {
-              p_user_id: order.user_id,
-              p_order_id: order.id,
-              p_delivered_qty: delivered,
-            });
-            results.push({ id: order.id, action: "settle_partial", delivered });
-            continue;
-          }
-        }
-
-        if (mapped.action === "settle" || mapped.action === "settle_partial") {
-          await admin.rpc("complete_order", {
-            p_user_id: order.user_id,
-            p_order_id: order.id,
-          });
-          results.push({ id: order.id, action: "settle" });
-          continue;
-        }
-
-        if (mapped.action === "release") {
-          await admin.rpc("release_order", {
-            p_user_id: order.user_id,
-            p_order_id: order.id,
-          });
-          results.push({ id: order.id, action: "release" });
-          continue;
-        }
-
-        if (mapped.action === "processing" && order.status !== "processing") {
-          await admin
-            .from("orders")
-            .update({
-              status: "processing",
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", order.id);
-        }
-        results.push({
-          id: order.id,
-          action: mapped.action,
-          provider: remote.status,
-        });
-      } catch (err) {
-        logServerError("cron_order_one", err);
-        results.push({ id: order.id, error: "exception" });
-      }
-    }
+    const results = await syncOpenProviderOrders(admin, open || []);
 
     return NextResponse.json({
       ok: true,
@@ -156,6 +90,10 @@ export async function GET(req: NextRequest) {
       results,
       stuck_held: stuck,
       alert,
+      provider_balance: {
+        checked: providerBalance.checked,
+        low: providerBalance.low,
+      },
     });
   } catch (err) {
     logServerError("cron_orders_sync", err);

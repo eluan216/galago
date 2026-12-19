@@ -6,6 +6,12 @@ import { createClient } from "@/lib/supabase/client";
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
 import { translate } from "@/lib/dashboard-language";
 
+function offerFlags(order: Order) {
+  const offers = order.offers;
+  if (Array.isArray(offers)) return offers[0] || {};
+  return offers || {};
+}
+
 function formatNaira(kobo: number) {
   return new Intl.NumberFormat("en-NG", {
     style: "currency",
@@ -22,6 +28,11 @@ type Order = {
   target_link: string | null;
   provider_order_id?: string | null;
   created_at: string;
+  offer_id?: string | null;
+  offers?:
+    | { refill?: boolean | null; cancel?: boolean | null }
+    | Array<{ refill?: boolean | null; cancel?: boolean | null }>
+    | null;
 };
 
 export default function OrdersPage() {
@@ -43,7 +54,7 @@ export default function OrdersPage() {
     const { data } = await supabase
       .from("orders")
       .select(
-        "id, status, amount_kobo, quantity, target_link, provider_order_id, created_at"
+        "id, status, amount_kobo, quantity, target_link, provider_order_id, created_at, offer_id, offers(refill, cancel)"
       )
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
@@ -113,6 +124,26 @@ export default function OrdersPage() {
     }
   }
 
+  async function refillOrder(id: string) {
+    setBusyId(id);
+    setError(null);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/orders/${id}/refill`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Refill failed");
+      } else {
+        setMessage(`Refill requested · ${data.status || "Pending"}`);
+        await load();
+      }
+    } catch {
+      setError("Network error");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function syncProvider(id: string) {
     setBusyId(id);
     setError(null);
@@ -124,10 +155,7 @@ export default function OrdersPage() {
         setError(data.error || "Sync failed");
       } else {
         const action = data.action || "ok";
-        const pStatus = data.provider?.status || "";
-        setMessage(
-          `Synced · ${action}${pStatus ? ` (provider: ${pStatus})` : ""}`
-        );
+        setMessage(`Updated · ${action}`);
         await load();
       }
     } catch {
@@ -147,7 +175,7 @@ export default function OrdersPage() {
             {t("Orders")}
           </h1>
           <p className="text-white/65 text-[13px] mt-1">
-            {t("Funds held until the provider confirms delivery")}
+            {t("Funds held until delivery is confirmed")}
           </p>
         </div>
         <Link
@@ -246,7 +274,8 @@ export default function OrdersPage() {
                               {busyId === o.id ? "…" : t("Sync")}
                             </button>
                           )}
-                          {o.status === "held" && !o.provider_order_id && (
+                          {(o.status === "held" && !o.provider_order_id) ||
+                          (o.provider_order_id && offerFlags(o).cancel) ? (
                             <button
                               type="button"
                               disabled={busyId === o.id}
@@ -255,8 +284,17 @@ export default function OrdersPage() {
                             >
                               {t("Cancel")}
                             </button>
-                          )}
+                          ) : null}
                         </div>
+                      ) : o.status === "completed" && offerFlags(o).refill ? (
+                        <button
+                          type="button"
+                          disabled={busyId === o.id}
+                          onClick={() => refillOrder(o.id)}
+                          className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-[var(--bl)] text-white disabled:opacity-50"
+                        >
+                          {t("Refill")}
+                        </button>
                       ) : o.status === "failed" ? (
                         <span className="text-rose-600/70 text-[11px] font-medium">
                           {t("Returned")}
@@ -276,10 +314,12 @@ export default function OrdersPage() {
       <p className="text-white/50 text-[11px] leading-relaxed">
         <strong className="text-white/70">{t("Sync")}</strong>{" "}
         {t(
-          "polls the provider and settles or releases automatically when delivery is confirmed."
+          "checks delivery and settles or releases automatically when delivery is confirmed."
         )}{" "}
         <strong className="text-white/70">{t("Cancel")}</strong>{" "}
-        {t("is only available before the order is sent to the provider.")}
+        {t("is available before delivery starts, and later when the option supports it.")}{" "}
+        <strong className="text-white/70">{t("Refill")}</strong>{" "}
+        {t("can be requested on eligible completed orders.")}
       </p>
     </div>
   );

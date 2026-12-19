@@ -1,3 +1,5 @@
+import { galagoOrderTotalKobo } from "@/lib/marketplace/pricing";
+
 /** Whole-kobo amounts. Always show kobo so ₦0.50 is not rounded to ₦0 or ₦1. */
 export function formatNairaKobo(kobo: number): string {
   const amount = Number.isFinite(kobo) ? kobo : 0;
@@ -22,22 +24,20 @@ export function formatUnitNaira(rateKobo: number | string): string {
 }
 
 /**
- * Same hold as hold_order(): ceil(rate_kobo * quantity), and at least 1 kobo.
- * rate_kobo is numeric(14,4), so this scales to 1/10000 kobo before multiplying
- * and does not use binary floating point.
+ * Same hold as hold_order(): vendor NGN cost plus the silent flat profit.
+ * `rateNgn` is the provider rate in naira (per 1,000, or a package price).
  */
 export function orderHoldKobo(
-  rateKobo: number | string | null | undefined,
-  quantity: number
+  rateNgn: number | string | null | undefined,
+  quantity: number,
+  serviceType = "Default"
 ): number | null {
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1_000_000_000) {
-    return null;
-  }
-  const units = koboToTenThousandths(rateKobo);
-  if (units == null) return null;
-  const product = units * quantity;
-  if (!Number.isSafeInteger(product)) return null;
-  return Math.max(1, Math.ceil(product / 10_000));
+  const total = galagoOrderTotalKobo({
+    rateNgn: rateNgn ?? 0,
+    quantity,
+    serviceType,
+  });
+  return total > 0 ? total : null;
 }
 
 /** Naira held for 1,000 units, using the same rounding as hold_order(). */

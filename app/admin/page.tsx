@@ -11,6 +11,13 @@ type Overview = {
   pending_crypto_deposits: number;
   recent_orders: Array<Record<string, unknown>>;
   stuck_held: { count: number; orders: Array<Record<string, unknown>> };
+  provider_balance?: {
+    balance: number | null;
+    currency: string | null;
+    low: boolean;
+    checked_at: string;
+    note: string | null;
+  } | null;
 };
 
 type OrderRow = {
@@ -204,6 +211,23 @@ export default function AdminPage() {
             <p className="mt-2 text-2xl font-black">
               {overview.pending_fiat_deposits + overview.pending_crypto_deposits}
             </p>
+          </div>
+          <div className={card}>
+            <p className="text-xs uppercase tracking-wide text-[var(--mu)]">Provider wallet</p>
+            <p className="mt-2 text-2xl font-black">
+              {overview.provider_balance?.balance == null
+                ? "—"
+                : `${overview.provider_balance.balance} ${overview.provider_balance.currency || ""}`}
+            </p>
+            {overview.provider_balance?.low ? (
+              <p className="mt-2 text-sm font-semibold text-rose-700">
+                Low provider balance — top up before new orders stall.
+              </p>
+            ) : (
+              <p className="mt-2 text-xs text-[var(--mu)]">
+                {overview.provider_balance?.note || "Checked during order sync."}
+              </p>
+            )}
           </div>
           <div className={`${card} sm:col-span-2 lg:col-span-4 overflow-x-auto`}>
             <h2 className="font-black uppercase text-sm">Recent orders</h2>

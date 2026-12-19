@@ -72,18 +72,16 @@ test("wallet amounts keep kobo and order holds round up like hold_order", () => 
   assert.match(formatNairaKobo(666), /6\.66/);
   assert.equal(balanceMessage(150).includes("NGN"), false);
   assert.match(balanceMessage(150), /1\.50/);
-  assert.equal(orderHoldKobo("0.6655", 1000), 666);
-  assert.equal(orderHoldKobo("0.0001", 1), 1);
-  assert.equal(orderHoldKobo("1.0001", 1), 2);
-  assert.equal(orderHoldKobo(100, 2), 200);
-  assert.equal(orderHoldKobo("10.5", 1), 11);
+  assert.equal(orderHoldKobo("6.05", 1000), 100605);
+  assert.equal(orderHoldKobo("6.05", 1), 100001);
+  assert.equal(orderHoldKobo("2500", 1, "Package"), 350000);
   assert.match(confirmOrderMessage({
     name: "Views",
     quantity: 1000,
     target: "https://example.com/video",
-    totalKobo: orderHoldKobo("0.6655", 1000) || 0,
-  }), /6\.66/);
-  assert.match(formatUnitNaira("0.6655"), /0\.006655/);
+    totalKobo: orderHoldKobo("6.05", 1000) || 0,
+  }), /1,006\.05/);
+  assert.match(formatUnitNaira("100605"), /1,006\.05/);
 });
 
 test("commands, link codes, and webhook secrets are strict", () => {
@@ -140,7 +138,7 @@ test("catalog keyboards round-trip through callback data within Telegram limits"
   const offers = offerKeyboard(
     "tiktok",
     serviceId,
-    [{ id: offerId, name: "TikTok views · fast", rate_kobo: "0.6655" }],
+    [{ id: offerId, name: "TikTok views · fast", starting_total_kobo: 100605 }],
     0
   );
   assert.ok(platforms && services && offers);

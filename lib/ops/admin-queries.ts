@@ -37,6 +37,12 @@ export async function loadAdminOverview(admin: SupabaseClient) {
     return sum + (Number.isFinite(value) ? value : 0);
   }, 0);
 
+  const { data: providerBalance } = await admin
+    .from("provider_balance_alerts")
+    .select("balance, currency, low, checked_at, note")
+    .eq("id", true)
+    .maybeSingle();
+
   return {
     users: users.count ?? 0,
     total_wallet_kobo: totalBalanceKobo,
@@ -45,6 +51,7 @@ export async function loadAdminOverview(admin: SupabaseClient) {
     pending_fiat_deposits: pendingFiat.count ?? 0,
     pending_crypto_deposits: pendingCrypto.count ?? 0,
     vendors: vendorConfigurationStatus(),
+    provider_balance: providerBalance || null,
   };
 }
 

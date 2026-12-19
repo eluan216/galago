@@ -1,10 +1,11 @@
 /**
- * Owlet SMM panel API (fulfillment source for Galago growth orders).
- * Docs: POST https://theowlet.com/api/v2  — actions: services, add, status, balance, …
+ * Upstream SMM panel API used for Galago growth-order fulfilment.
+ * Server-only. User-facing routes must never echo vendor names or raw errors.
  * Env: OWLET_API_KEY, OWLET_API_URL (optional), OWLET_ENABLED=true
  */
 
 const DEFAULT_URL = "https://theowlet.com/api/v2";
+export const STATUS_BATCH_LIMIT = 100;
 
 export type OwletService = {
   service: number;
@@ -14,8 +15,9 @@ export type OwletService = {
   rate: string;
   min: string;
   max: string;
-  refill?: boolean;
-  cancel?: boolean;
+  refill?: boolean | string | number;
+  cancel?: boolean | string | number;
+  dripfeed?: boolean | string | number;
 };
 
 export type OwletOrderStatus = {
@@ -73,10 +75,19 @@ export function isOwletEnabled() {
   );
 }
 
-/** True when offer.provider_code is a real Owlet service id (not "demo"). */
+/** True when offer.provider_code is a real numeric service id (not "demo"). */
 export function isOwletServiceCode(code: string | null | undefined) {
   if (!code || code === "demo") return false;
   return /^\d+$/.test(String(code).trim());
+}
+
+export function flagEnabled(value: unknown): boolean {
+  if (value === true || value === 1) return true;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    return normalized === "1" || normalized === "true" || normalized === "yes";
+  }
+  return false;
 }
 
 async function owletPost(
@@ -95,10 +106,10 @@ async function owletPost(
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error(`Owlet non-JSON (${res.status}): ${text.slice(0, 200)}`);
+    throw new Error(`Provider non-JSON (${res.status}): ${text.slice(0, 200)}`);
   }
   if (!res.ok) {
-    throw new Error(`Owlet HTTP ${res.status}: ${text.slice(0, 300)}`);
+    throw new Error(`Provider HTTP ${res.status}: ${text.slice(0, 300)}`);
   }
   return data;
 }
@@ -119,25 +130,21 @@ export async function owletServices(): Promise<OwletService[]> {
   });
   if (!Array.isArray(data)) {
     const err = data as { error?: string };
-    throw new Error(err.error || "Owlet services response was not a list");
+    throw new Error(err.error || "Provider services response was not a list");
   }
   return data as OwletService[];
 }
 
-export async function owletAddOrder(params: {
-  service: number;
-  link: string;
-  quantity: number;
-}) {
+export async function owletAddOrder(
+  params: Record<string, string | number> & { service: number }
+) {
   const data = (await owletPost({
     key: apiKey(),
     action: "add",
-    service: params.service,
-    link: params.link,
-    quantity: params.quantity,
+    ...params,
   })) as { order?: number | string; error?: string };
   if (data.error) throw new Error(data.error);
-  if (data.order == null) throw new Error("Owlet add returned no order id");
+  if (data.order == null) throw new Error("Provider add returned no order id");
   return { orderId: String(data.order) };
 }
 
@@ -152,15 +159,104 @@ export async function owletOrderStatus(
   return data;
 }
 
-/** Map Owlet status string → Galago action */
+export function chunkIds(ids: string[], size = STATUS_BATCH_LIMIT): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) {
+    chunks.push(ids.slice(i, i + size));
+  }
+  return chunks;
+}
+
+export async function owletOrdersStatus(
+  orderIds: string[]
+): Promise<Record<string, OwletOrderStatus>> {
+  const unique = [...new Set(orderIds.map((id) => String(id).trim()).filter(Boolean))];
+  const out: Record<string, OwletOrderStatus> = {};
+  for (const chunk of chunkIds(unique)) {
+    if (chunk.length === 1) {
+      out[chunk[0]!] = await owletOrderStatus(chunk[0]!);
+      continue;
+    }
+    const data = (await owletPost({
+      key: apiKey(),
+      action: "status",
+      orders: chunk.join(","),
+    })) as Record<string, OwletOrderStatus> | OwletOrderStatus;
+    if (data && typeof data === "object" && "status" in data && chunk.length === 1) {
+      out[chunk[0]!] = data as OwletOrderStatus;
+      continue;
+    }
+    for (const id of chunk) {
+      const row = (data as Record<string, OwletOrderStatus>)[id];
+      out[id] = row || { error: "Incorrect order ID" };
+    }
+  }
+  return out;
+}
+
+export async function owletRefill(orderId: string): Promise<{ refillId: string }> {
+  const data = (await owletPost({
+    key: apiKey(),
+    action: "refill",
+    order: orderId,
+  })) as { refill?: number | string; error?: string };
+  if (data.error) throw new Error(data.error);
+  if (data.refill == null) throw new Error("Provider refill returned no id");
+  return { refillId: String(data.refill) };
+}
+
+export async function owletRefillStatus(
+  refillId: string
+): Promise<{ status?: string; error?: string }> {
+  return (await owletPost({
+    key: apiKey(),
+    action: "refill_status",
+    refill: refillId,
+  })) as { status?: string; error?: string };
+}
+
+export async function owletCancel(
+  orderIds: string[]
+): Promise<Array<{ order: string; ok: boolean; error?: string }>> {
+  const unique = [...new Set(orderIds.map((id) => String(id).trim()).filter(Boolean))];
+  const results: Array<{ order: string; ok: boolean; error?: string }> = [];
+  for (const chunk of chunkIds(unique)) {
+    const data = (await owletPost({
+      key: apiKey(),
+      action: "cancel",
+      orders: chunk.join(","),
+    })) as Array<{
+      order?: number | string;
+      cancel?: number | string | { error?: string };
+    }>;
+    if (!Array.isArray(data)) {
+      throw new Error("Provider cancel response was not a list");
+    }
+    for (const row of data) {
+      const order = String(row.order ?? "");
+      if (row.cancel && typeof row.cancel === "object") {
+        results.push({
+          order,
+          ok: false,
+          error: row.cancel.error || "Cancel failed",
+        });
+      } else if (row.cancel != null) {
+        results.push({ order, ok: true });
+      } else {
+        results.push({ order, ok: false, error: "Cancel failed" });
+      }
+    }
+  }
+  return results;
+}
+
+/** Map provider status string → Galago action */
 export function mapOwletStatus(status: string | undefined): {
   action: "settle" | "settle_partial" | "release" | "processing" | "unknown";
   raw: string;
 } {
   const s = (status || "").toLowerCase().trim();
   if (!s) return { action: "unknown", raw: status || "" };
-  // Owlet only charged the delivered part and refunded the rest to its own
-  // wallet, so a partial order must not be settled at the full hold.
   if (s === "partial") {
     return { action: "settle_partial", raw: status || s };
   }
@@ -186,4 +282,11 @@ export function mapOwletStatus(status: string | undefined): {
     return { action: "processing", raw: status || s };
   }
   return { action: "unknown", raw: status || s };
+}
+
+export function buildAddPayload(
+  service: number,
+  fields: Record<string, string | number>
+): Record<string, string | number> {
+  return { service, ...fields };
 }
