@@ -239,6 +239,40 @@ function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/** Drop unpaired UTF-16 surrogates so Postgres/JSON never see a lone half. */
+function stripLoneSurrogates(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += text[i]! + text[i + 1]!;
+        i += 1;
+      }
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) continue;
+    out += text[i]!;
+  }
+  return out;
+}
+
+/**
+ * Truncate by Unicode code points, never UTF-16 code units.
+ * Flag emoji and other astral characters stay intact, and any lone
+ * surrogate already present in provider text is removed first.
+ */
+export function safeTruncate(text: string, maxCodePoints: number): string {
+  const cleaned = stripLoneSurrogates(String(text ?? ""));
+  if (!Number.isFinite(maxCodePoints) || maxCodePoints <= 0) return "";
+  return Array.from(cleaned).slice(0, Math.floor(maxCodePoints)).join("");
+}
+
+function catalogDbText(value: string): string {
+  return safeTruncate(value, 1_000_000);
+}
+
 function stripServiceName(
   rawName: string,
   platformName: string,
@@ -275,7 +309,10 @@ export function offerLabel(
     serviceKind(head) ?? serviceKind(cleaned) ?? serviceKind(rawName);
   if (kind) return `${kind.emoji} ${kind.label}`;
 
-  const fallback = sanitizeCatalogText(head || cleaned || rawName).slice(0, 60).trim();
+  const fallback = safeTruncate(
+    sanitizeCatalogText(head || cleaned || rawName),
+    60
+  ).trim();
   return `⚡ ${fallback || "Engagement"}`;
 }
 
@@ -427,9 +464,14 @@ export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
     if (!Number.isFinite(rate) || rate <= 0) continue;
     if (min < 1 || max < min) continue;
 
-    const category = sanitizeCatalogText(s.category || s.name || "Other") || "Other";
-    const rawName = sanitizeCatalogText(s.name || category) || category;
-    const platformName = platformNameFor(`${category} ${rawName}`);
+    const category =
+      catalogDbText(sanitizeCatalogText(s.category || s.name || "Other")) ||
+      "Other";
+    const rawName =
+      catalogDbText(sanitizeCatalogText(s.name || category)) || category;
+    const platformName = catalogDbText(
+      platformNameFor(`${category} ${rawName}`)
+    );
     const platformId = platformIdFor(platformName);
     if (!platformMap.has(platformId)) {
       platformMap.set(platformId, {
@@ -451,9 +493,9 @@ export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
     if (!serviceMap.has(serviceKey)) {
       serviceMap.set(serviceKey, {
         platform_id: platformId,
-        name: serviceName,
+        name: catalogDbText(serviceName),
         action,
-        category: serviceName,
+        category: catalogDbText(serviceName),
         is_active: true,
       });
     }
@@ -499,10 +541,12 @@ export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
 
   const offers: CatalogOfferRow[] = candidates.map((c) => ({
     ...c.row,
-    name: sanitizeCatalogText(
-      (labelCounts.get(c.label) ?? 0) > 1
-        ? `${c.label} #${c.row.provider_code}`
-        : c.label
+    name: catalogDbText(
+      sanitizeCatalogText(
+        (labelCounts.get(c.label) ?? 0) > 1
+          ? `${c.label} #${c.row.provider_code}`
+          : c.label
+      )
     ),
   }));
 
