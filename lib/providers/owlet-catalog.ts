@@ -445,6 +445,109 @@ export function staleOfferCodes(
     .filter((code) => code && !live.has(code));
 }
 
+export type CatalogOfferCleanupRow = {
+  id: string;
+  provider_code?: string | null;
+  rate_ngn?: number | string | null;
+  service_id?: string | null;
+  is_active?: boolean | null;
+};
+
+export type CatalogServiceCleanupRow = {
+  id: string;
+  platform_id?: string | null;
+  is_active?: boolean | null;
+};
+
+export type CatalogPlatformCleanupRow = {
+  id: string;
+  is_active?: boolean | null;
+};
+
+export function liveOfferCodeSet(liveCodes: Iterable<string>): Set<string> {
+  return new Set(
+    [...liveCodes].map((code) => String(code).trim()).filter(Boolean)
+  );
+}
+
+/** Active offers missing from the live catalogue, or leftover pre-NGN rows. */
+export function isStaleCatalogOffer(
+  offer: Pick<CatalogOfferCleanupRow, "provider_code" | "rate_ngn">,
+  liveCodes: Set<string>
+): boolean {
+  const code = String(offer.provider_code ?? "").trim();
+  if (!code || !liveCodes.has(code)) return true;
+  return offer.rate_ngn == null;
+}
+
+export function staleCatalogOfferIds(
+  offers: CatalogOfferCleanupRow[],
+  liveCodes: Iterable<string>
+): string[] {
+  const live = liveOfferCodeSet(liveCodes);
+  return offers
+    .filter((offer) => isStaleCatalogOffer(offer, live))
+    .map((offer) => offer.id)
+    .filter(Boolean);
+}
+
+export type CatalogActivationPlan = {
+  activateServiceIds: string[];
+  deactivateServiceIds: string[];
+  activatePlatformIds: string[];
+  deactivatePlatformIds: string[];
+};
+
+/**
+ * A service or platform stays active only when at least one remaining active
+ * offer still points at it. Rows that were wrongly deactivated are restored.
+ */
+export function catalogActivationPlan(input: {
+  activeOffers: Array<Pick<CatalogOfferCleanupRow, "service_id">>;
+  services: CatalogServiceCleanupRow[];
+  platforms: CatalogPlatformCleanupRow[];
+}): CatalogActivationPlan {
+  const liveServiceIds = new Set(
+    input.activeOffers
+      .map((offer) => offer.service_id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0)
+  );
+
+  const activateServiceIds: string[] = [];
+  const deactivateServiceIds: string[] = [];
+  const livePlatformIds = new Set<string>();
+
+  for (const service of input.services) {
+    const shouldBeActive = liveServiceIds.has(service.id);
+    if (shouldBeActive && service.platform_id) {
+      livePlatformIds.add(service.platform_id);
+    }
+    if (shouldBeActive && service.is_active !== true) {
+      activateServiceIds.push(service.id);
+    } else if (!shouldBeActive && service.is_active !== false) {
+      deactivateServiceIds.push(service.id);
+    }
+  }
+
+  const activatePlatformIds: string[] = [];
+  const deactivatePlatformIds: string[] = [];
+  for (const platform of input.platforms) {
+    const shouldBeActive = livePlatformIds.has(platform.id);
+    if (shouldBeActive && platform.is_active !== true) {
+      activatePlatformIds.push(platform.id);
+    } else if (!shouldBeActive && platform.is_active !== false) {
+      deactivatePlatformIds.push(platform.id);
+    }
+  }
+
+  return {
+    activateServiceIds,
+    deactivateServiceIds,
+    activatePlatformIds,
+    deactivatePlatformIds,
+  };
+}
+
 export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
   const platformMap = new Map<string, CatalogPlatformRow>();
   const serviceMap = new Map<string, CatalogServiceRow>();
