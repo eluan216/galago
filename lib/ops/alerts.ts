@@ -3,6 +3,7 @@ import {
   stuckHeldThresholdMinutes,
   type StuckHeldOrder,
 } from "@/lib/ops/stuck-orders";
+import { escapeHtml, renderEmailLayout } from "@/lib/email/layout";
 
 export type AlertChannelStatus = "sent" | "skipped" | "failed";
 
@@ -69,6 +70,59 @@ export function stuckHeldAlertText(
   ].join("\n");
 }
 
+function naira(amountKobo: number | null): string {
+  if (amountKobo === null) return "Unknown";
+  return `₦${(amountKobo / 100).toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function age(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+/** Branded HTML version of the stuck-order alert (internal ops email). */
+export function stuckHeldAlertHtml(
+  orders: readonly StuckHeldOrder[],
+  thresholdMinutes: number
+): string {
+  const shown = orders.slice(0, ALERT_ORDER_LINES);
+  const noun = orders.length === 1 ? "order is" : "orders are";
+  const more = orders.length - shown.length;
+  return renderEmailLayout({
+    title: "Stuck orders alert",
+    preheader: `${orders.length} marketplace ${noun} stuck in held.`,
+    heading: `${orders.length} marketplace ${noun} stuck in held`,
+    paragraphs: [
+      `These orders have had no dispatch for at least <strong style="color:#111827;">${escapeHtml(thresholdMinutes)} minutes</strong>. Review them in the admin dashboard.`,
+    ],
+    details: [
+      { label: "Stuck orders", value: String(orders.length) },
+      { label: "Threshold", value: `${thresholdMinutes} minutes` },
+    ],
+    table: {
+      columns: ["Order", "Age", "Amount", "Qty"],
+      rows: shown.map((o) => [
+        o.id,
+        age(o.age_minutes),
+        naira(o.amount_kobo),
+        o.quantity === null ? "Unknown" : String(o.quantity),
+      ]),
+      note: more > 0 ? `and ${more} more` : undefined,
+    },
+    button: {
+      label: "Open admin dashboard",
+      href: "https://galagong.com/admin",
+      showFallback: false,
+    },
+    footnotes: ["Automated operations alert from Galago."],
+  });
+}
+
 async function postJson(
   fetchImpl: typeof fetch,
   url: string,
@@ -95,7 +149,8 @@ async function sendEmail(
   fetchImpl: typeof fetch,
   env: EnvLike,
   subject: string,
-  text: string
+  text: string,
+  html: string
 ): Promise<AlertChannelStatus> {
   const apiKey = env.RESEND_API_KEY?.trim();
   if (!apiKey) return "skipped";
@@ -110,7 +165,7 @@ async function sendEmail(
       fetchImpl,
       "https://api.resend.com/emails",
       { Authorization: `Bearer ${apiKey}` },
-      { from, to: [to], subject, text }
+      { from, to: [to], subject, text, html }
     );
     if (!result.ok) {
       logServerError("stuck_held_alert_email", "Resend request failed");
@@ -181,7 +236,8 @@ export async function notifyStuckHeldOrders(
     options?.thresholdMinutes ?? stuckHeldThresholdMinutes(env);
   const text = stuckHeldAlertText(orders, thresholdMinutes);
   const subject = `Galago: ${orders.length} order${orders.length === 1 ? "" : "s"} stuck in held`;
-  const email = await sendEmail(fetchImpl, env, subject, text);
+  const html = stuckHeldAlertHtml(orders, thresholdMinutes);
+  const email = await sendEmail(fetchImpl, env, subject, text, html);
   const telegram = await sendTelegram(fetchImpl, env, text);
   return { email, telegram };
 }
