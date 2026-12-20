@@ -1,0 +1,32 @@
+{
+  "confirm-signup": {
+    "name": "Confirm signup",
+    "subject": "Confirm your email to finish signing up for Galago",
+    "file": "supabase/templates/confirm-signup.html"
+  },
+  "reset-password": {
+    "name": "Reset Password",
+    "subject": "Reset your Galago password",
+    "file": "supabase/templates/reset-password.html"
+  },
+  "magic-link": {
+    "name": "Magic Link",
+    "subject": "Your Galago sign-in link",
+    "file": "supabase/templates/magic-link.html"
+  },
+  "change-email": {
+    "name": "Change Email Address",
+    "subject": "Confirm your new Galago email address",
+    "file": "supabase/templates/change-email.html"
+  },
+  "invite-user": {
+    "name": "Invite user",
+    "subject": "You're invited to Galago",
+    "file": "supabase/templates/invite-user.html"
+  },
+  "reauthentication": {
+    "name": "Reauthentication",
+    "subject": "{{ .Token }} is your Galago verification code",
+    "file": "supabase/templates/reauthentication.html"
+  }
+}
