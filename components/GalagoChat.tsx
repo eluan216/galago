@@ -1,65 +1,206 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { Bot, ChevronDown, Send, Sparkles } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { Bot, ChevronDown, RotateCcw, Send, Sparkles } from "lucide-react";
+
+type Sender = "user" | "gigi" | "grok_bot" | "admin";
 
 type ChatMessage = {
-  id: number;
+  id: string;
   role: "bot" | "user";
+  sender: Sender;
   text: string;
+  createdAt?: string;
+};
+
+type ServerMessage = {
+  id: string;
+  role: string;
+  sender: Sender;
+  content: string;
+  created_at: string;
+};
+
+type StoredSession = { sessionId: string; sessionToken: string };
+
+const STORAGE_KEY = "galago_gigi_session_v1";
+const POLL_INTERVAL_MS = 2500;
+const POLL_TIMEOUT_MS = 90_000;
+
+const GREETING: ChatMessage = {
+  id: "greeting",
+  role: "bot",
+  sender: "gigi",
+  text: "Hi, I’m Gigi. I can help you find services, fund your wallet, or track an order.",
 };
 
 const quickReplies = [
-  "What can I buy?",
   "How do I fund my wallet?",
-  "Track an order",
+  "Check my order status",
+  "eSIM & virtual numbers",
+  "Talk to support",
 ];
 
-function getReply(message: string) {
-  const text = message.toLowerCase();
+function readStoredSession(): StoredSession | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredSession>;
+    if (typeof parsed.sessionId === "string" && typeof parsed.sessionToken === "string") {
+      return { sessionId: parsed.sessionId, sessionToken: parsed.sessionToken };
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
-  if (text.includes("fund") || text.includes("deposit") || text.includes("payment")) {
-    return "Open your wallet and choose a currently available funding method, such as Paystack or USDT (where available). Your balance updates after the deposit is confirmed.";
+function writeStoredSession(session: StoredSession | null) {
+  try {
+    if (session) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    else window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore storage errors
   }
-  if (text.includes("track") || text.includes("status") || text.includes("order")) {
-    return "You can follow provider and transaction updates from your Galago dashboard. Open the Orders section to view an order's latest status.";
-  }
-  if (text.includes("bill") || text.includes("electric") || text.includes("tv")) {
-    return "Galago supports eligible Nigerian bill payments, including electricity and TV services. Availability depends on the provider and can vary by account.";
-  }
-  if (text.includes("esim") || text.includes("travel") || text.includes("sim")) {
-    return "Browse supported destinations and eSIM data plans in the app. Before purchase, compare the destination, data allowance and validity period.";
-  }
-  if (text.includes("airtime") || text.includes("data") || text.includes("mobile")) {
-    return "You can purchase airtime and supported mobile data plans for Nigerian networks. Select the network and enter the recipient number in the dashboard.";
-  }
-  if (text.includes("refund") || text.includes("failed") || text.includes("fail")) {
-    return "If a purchase fails, provider status is reflected in your order. Any applicable refund or release follows the payment and fulfilment workflow for that service.";
-  }
-  if (text.includes("buy") || text.includes("service") || text.includes("hello") || text.includes("hi")) {
-    return "I can help you explore airtime, data, bill payments, eSIM plans and order tracking. What would you like to do?";
-  }
-  return "I can help with wallets, funding, airtime, data, bill payments, eSIMs and order status. Try asking about one of those, or open the dashboard for live account options.";
+}
+
+function fromServer(messages: ServerMessage[]): ChatMessage[] {
+  return messages
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map((m) => ({
+      id: m.id,
+      role: m.role === "user" ? "user" : "bot",
+      sender: m.sender,
+      text: m.content,
+      createdAt: m.created_at,
+    }));
+}
+
+/** True once a Grok Bot / admin reply exists after the latest user message. */
+function hasBotFollowUp(messages: ServerMessage[]) {
+  let lastUser = -1;
+  messages.forEach((m, i) => {
+    if (m.role === "user") lastUser = i;
+  });
+  if (lastUser === -1) return false;
+  return messages.slice(lastUser + 1).some((m) => m.sender === "grok_bot" || m.sender === "admin");
 }
 
 export function GalagoChat() {
+  const pathname = usePathname();
+  const inDashboard = pathname?.startsWith("/dashboard") ?? false;
+
   const [open, setOpen] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [waitingForBot, setWaitingForBot] = useState(false);
   const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 1,
-      role: "bot",
-      text: "Hi, I’m Gigi. I can help you find services, fund your wallet, or track an order.",
-    },
-  ]);
-  const messageId = useRef(2);
+  const [messages, setMessages] = useState<ChatMessage[]>([GREETING]);
+  const sessionRef = useRef<StoredSession | null>(null);
+  const loadedRef = useRef(false);
+  const pollTimer = useRef<number | null>(null);
+  const pollDeadline = useRef(0);
   const endRef = useRef<HTMLDivElement>(null);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimer.current !== null) {
+      window.clearTimeout(pollTimer.current);
+      pollTimer.current = null;
+    }
+    setWaitingForBot(false);
+  }, []);
+
+  const fetchSession = useCallback(async (): Promise<ServerMessage[] | null> => {
+    const session = sessionRef.current;
+    if (!session) return null;
+    try {
+      const params = new URLSearchParams(session);
+      const res = await fetch(`/api/chat?${params.toString()}`, { cache: "no-store" });
+      if (res.status === 404) {
+        sessionRef.current = null;
+        writeStoredSession(null);
+        return null;
+      }
+      if (!res.ok) return null;
+      const json = (await res.json()) as { messages?: ServerMessage[] };
+      return json.messages ?? [];
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const startPolling = useCallback(() => {
+    if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
+    pollDeadline.current = Date.now() + POLL_TIMEOUT_MS;
+    setWaitingForBot(true);
+
+    const tick = async () => {
+      pollTimer.current = null;
+      const serverMessages = await fetchSession();
+      if (serverMessages) {
+        setMessages([GREETING, ...fromServer(serverMessages)]);
+        if (hasBotFollowUp(serverMessages)) {
+          setWaitingForBot(false);
+          return;
+        }
+      }
+      if (Date.now() >= pollDeadline.current) {
+        setWaitingForBot(false);
+        setMessages((current) => [
+          ...current,
+          {
+            id: `timeout-${Date.now()}`,
+            role: "bot",
+            sender: "gigi",
+            text: "This is taking a little longer than usual. Our support team will follow up here, or you can email support@galagong.com.",
+          },
+        ]);
+        return;
+      }
+      pollTimer.current = window.setTimeout(tick, POLL_INTERVAL_MS);
+    };
+
+    pollTimer.current = window.setTimeout(tick, POLL_INTERVAL_MS);
+  }, [fetchSession]);
+
+  // Load saved session the first time the chat opens.
+  useEffect(() => {
+    if (!open || loadedRef.current) return;
+    loadedRef.current = true;
+    const stored = readStoredSession();
+    if (!stored) return;
+    sessionRef.current = stored;
+    (async () => {
+      const serverMessages = await fetchSession();
+      if (serverMessages && serverMessages.length) {
+        setMessages([GREETING, ...fromServer(serverMessages)]);
+      }
+    })();
+  }, [open, fetchSession]);
+
+  // Pause polling while closed; resume if still waiting when reopened.
+  useEffect(() => {
+    if (!open) {
+      if (pollTimer.current !== null) {
+        window.clearTimeout(pollTimer.current);
+        pollTimer.current = null;
+      }
+    } else if (waitingForBot && pollTimer.current === null && sessionRef.current) {
+      startPolling();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    return () => {
+      if (pollTimer.current !== null) window.clearTimeout(pollTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (open) endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [open, messages, typing]);
+  }, [open, messages, typing, waitingForBot]);
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -69,39 +210,135 @@ export function GalagoChat() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, []);
 
-  const sendMessage = (text: string) => {
-    const trimmed = text.trim();
+  const sendMessage = async (text: string) => {
+    const trimmed = text.trim().slice(0, 1500);
     if (!trimmed || typing) return;
 
+    stopPolling();
     setMessages((current) => [
       ...current,
-      { id: messageId.current++, role: "user", text: trimmed },
+      { id: `local-${Date.now()}`, role: "user", sender: "user", text: trimmed },
     ]);
     setInput("");
     setTyping(true);
 
-    window.setTimeout(() => {
+    const post = async (withSession: boolean) => {
+      const session = withSession ? sessionRef.current : null;
+      return fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(session ?? {}),
+          message: trimmed,
+          pagePath: window.location.pathname,
+        }),
+      });
+    };
+
+    try {
+      let res = await post(true);
+      if (res.status === 404 && sessionRef.current) {
+        sessionRef.current = null;
+        writeStoredSession(null);
+        res = await post(false);
+      }
+      const json = (await res.json().catch(() => ({}))) as {
+        sessionId?: string;
+        sessionToken?: string;
+        reply?: string | null;
+        pendingBotReply?: boolean;
+        webhookFailed?: boolean;
+        escalated?: boolean;
+        messages?: ServerMessage[];
+        error?: string;
+      };
+
+      if (!res.ok) {
+        setMessages((current) => [
+          ...current,
+          {
+            id: `error-${Date.now()}`,
+            role: "bot",
+            sender: "gigi",
+            text: json.error || "Sorry, I couldn't send that right now. Please try again in a moment.",
+          },
+        ]);
+        return;
+      }
+
+      if (json.sessionId && json.sessionToken) {
+        sessionRef.current = { sessionId: json.sessionId, sessionToken: json.sessionToken };
+        writeStoredSession(sessionRef.current);
+      }
+
+      if (json.messages) {
+        setMessages([GREETING, ...fromServer(json.messages)]);
+      } else if (json.reply) {
+        setMessages((current) => [
+          ...current,
+          { id: `reply-${Date.now()}`, role: "bot", sender: "gigi", text: json.reply as string },
+        ]);
+      }
+
+      if (json.pendingBotReply) {
+        startPolling();
+      } else if (json.webhookFailed || (!json.reply && json.escalated !== false && !json.messages?.some((m) => m.sender !== "user"))) {
+        setMessages((current) => [
+          ...current,
+          {
+            id: `unavailable-${Date.now()}`,
+            role: "bot",
+            sender: "gigi",
+            text: "I couldn't reach our support team just now. Please try again shortly or email support@galagong.com.",
+          },
+        ]);
+      }
+    } catch {
       setMessages((current) => [
         ...current,
-        { id: messageId.current++, role: "bot", text: getReply(trimmed) },
+        {
+          id: `error-${Date.now()}`,
+          role: "bot",
+          sender: "gigi",
+          text: "Sorry, I couldn't reach Galago right now. Please check your connection and try again.",
+        },
       ]);
+    } finally {
       setTyping(false);
-    }, 550);
+    }
   };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    sendMessage(input);
+    void sendMessage(input);
   };
 
+  const newChat = () => {
+    stopPolling();
+    sessionRef.current = null;
+    writeStoredSession(null);
+    setMessages([GREETING]);
+    setInput("");
+  };
+
+  const position = inDashboard
+    ? "bottom-[calc(96px+env(safe-area-inset-bottom))] right-4 md:bottom-7 md:right-7"
+    : "bottom-5 right-5 sm:bottom-7 sm:right-7";
+
+  const hasUserMessages = messages.some((m) => m.role === "user");
+
   return (
-    <div className="fixed bottom-5 right-5 z-50 sm:bottom-7 sm:right-7">
+    <div className={`fixed z-50 ${position}`}>
       {open && (
         <section
           role="dialog"
           aria-label="Galago chat"
           aria-modal="false"
-          className="absolute bottom-[78px] right-0 flex h-[min(580px,calc(100vh-120px))] w-[calc(100vw-32px)] max-w-[390px] flex-col overflow-hidden rounded-[24px] border-2 border-[var(--ink)] bg-white text-[var(--ink)] shadow-[0_18px_50px_rgba(10,5,90,0.38)]"
+          className={`absolute bottom-[78px] right-0 flex w-[calc(100vw-32px)] max-w-[390px] flex-col overflow-hidden rounded-[24px] border-2 border-[var(--ink)] bg-white text-[var(--ink)] shadow-[0_18px_50px_rgba(10,5,90,0.38)] ${
+            inDashboard
+              ? "h-[min(580px,calc(100vh-210px))] md:h-[min(580px,calc(100vh-120px))]"
+              : "h-[min(580px,calc(100vh-120px))]"
+          }`}
         >
           <header className="flex items-center gap-3 border-b-2 border-[var(--ink)] bg-[var(--bl)] px-4 py-3 text-white">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-[var(--ink)] bg-[var(--li)] text-[var(--ink)]">
@@ -114,6 +351,17 @@ export function GalagoChat() {
                 Galago assistant
               </p>
             </div>
+            {hasUserMessages && (
+              <button
+                type="button"
+                onClick={newChat}
+                className="flex h-9 items-center gap-1.5 rounded-full border border-white/30 px-3 text-xs font-bold transition hover:bg-white/15"
+                aria-label="Start a new chat"
+              >
+                <RotateCcw size={14} />
+                New chat
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setOpen(false)}
@@ -137,12 +385,17 @@ export function GalagoChat() {
                   className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
                 >
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3.5 py-3 text-[13px] leading-relaxed ${
+                    className={`max-w-[82%] whitespace-pre-wrap rounded-2xl px-3.5 py-3 text-[13px] leading-relaxed ${
                       message.role === "user"
                         ? "rounded-br-md bg-[var(--bl)] text-white"
                         : "rounded-bl-md border border-[var(--ink)]/10 bg-white shadow-[0_3px_12px_rgba(15,11,59,0.06)]"
                     }`}
                   >
+                    {(message.sender === "grok_bot" || message.sender === "admin") && (
+                      <span className="mb-1 block text-[10px] font-black uppercase tracking-[0.08em] text-[var(--bl)]">
+                        Galago support
+                      </span>
+                    )}
                     {message.text}
                   </div>
                 </div>
@@ -160,16 +413,24 @@ export function GalagoChat() {
                   </div>
                 </div>
               )}
+              {waitingForBot && !typing && (
+                <div className="flex justify-start">
+                  <div className="flex items-center gap-2 rounded-full border border-[var(--bl)]/30 bg-white px-3 py-1.5 text-[11px] font-bold text-[var(--bl)] shadow-[0_3px_12px_rgba(15,11,59,0.06)]">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--bl)]" />
+                    Gigi is checking on that…
+                  </div>
+                </div>
+              )}
               <div ref={endRef} />
             </div>
 
-            {messages.length === 1 && (
+            {!hasUserMessages && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {quickReplies.map((reply) => (
                   <button
                     key={reply}
                     type="button"
-                    onClick={() => sendMessage(reply)}
+                    onClick={() => void sendMessage(reply)}
                     className="rounded-full border border-[var(--bl)] bg-white px-3 py-2 text-xs font-bold text-[var(--bl)] transition hover:bg-[var(--li)] hover:text-[var(--ink)]"
                   >
                     {reply}
@@ -190,6 +451,7 @@ export function GalagoChat() {
                 onChange={(event) => setInput(event.target.value)}
                 placeholder="Ask Gigi anything..."
                 autoComplete="off"
+                maxLength={1500}
                 className="h-11 min-w-0 flex-1 rounded-full border-2 border-[var(--ink)]/15 px-4 text-sm outline-none transition placeholder:text-[var(--mu)] focus:border-[var(--bl)]"
               />
               <button

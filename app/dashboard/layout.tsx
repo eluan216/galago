@@ -7,6 +7,7 @@ import { DashboardLanguageProvider } from "@/components/DashboardLanguageProvide
 import { DashboardMenu } from "@/components/DashboardMenu";
 import { DashboardMobileNav } from "@/components/DashboardMobileNav";
 import { DashboardAtmosphere } from "@/components/DashboardAtmosphere";
+import { GalagoChat } from "@/components/GalagoChat";
 import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
 
@@ -105,6 +106,8 @@ export default async function DashboardLayout({
         </main>
 
         <DashboardMobileNav />
+
+        <GalagoChat />
       </div>
     </DashboardLanguageProvider>
   );
