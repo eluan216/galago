@@ -1,10 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
 import { translate } from "@/lib/dashboard-language";
+import {
+  CopyButton,
+  SkeletonRows,
+  StatusDot,
+  isLiveStatus,
+} from "@/components/MotionPrimitives";
 
 function offerFlags(order: Order) {
   const offers = order.offers;
@@ -35,7 +42,7 @@ type Order = {
     | null;
 };
 
-export default function OrdersPage() {
+function OrdersPageContent() {
   const locale = useDashboardLanguage();
   const t = (source: string) => translate(locale, source);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -43,6 +50,8 @@ export default function OrdersPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const placedId = searchParams.get("placed");
 
   const load = useCallback(async () => {
     const supabase = createClient();
@@ -169,7 +178,7 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="g-rise flex items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black uppercase tracking-tight text-white">
             {t("Orders")}
@@ -191,6 +200,21 @@ export default function OrdersPage() {
           {error}
         </div>
       )}
+      {placedId && (
+        <div
+          role="status"
+          className="g-rise flex flex-wrap items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[var(--li)]/30 border border-[var(--li)] text-[var(--ink)] text-[13px] font-medium"
+        >
+          <svg viewBox="0 0 24 24" className="g-pop w-4 h-4 text-[#1f6b00]" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+          <span>{t("Order placed. Funds are held until delivery.")}</span>
+          <CopyButton value={placedId} label={t("Copy order ID")} className="font-mono text-[12px] underline-offset-2 hover:underline">
+            {placedId.slice(0, 8)}…
+          </CopyButton>
+        </div>
+      )}
+
       {message && (
         <div className="px-3.5 py-2.5 rounded-xl bg-[var(--li)]/30 border border-[var(--li)] text-[var(--ink)] text-[13px] font-medium">
           {message}
@@ -198,9 +222,9 @@ export default function OrdersPage() {
       )}
 
       {loading ? (
-        <p className="text-white/60 text-[13px]">{t("Loading…")}</p>
+        <SkeletonRows rows={5} />
       ) : orders.length === 0 ? (
-        <div className="bg-white text-[var(--ink)] rounded-[22px] px-6 py-14 text-center shadow-[0_10px_30px_rgba(10,5,90,0.15)]">
+        <div className="g-rise bg-white text-[var(--ink)] rounded-[22px] px-6 py-14 text-center shadow-[0_10px_30px_rgba(10,5,90,0.15)]">
           <p className="text-[var(--mu)] text-[13px]">{t("No orders yet.")}</p>
           <Link
             href="/dashboard/orders/new"
@@ -210,7 +234,7 @@ export default function OrdersPage() {
           </Link>
         </div>
       ) : (
-        <div className="bg-white text-[var(--ink)] rounded-[18px] overflow-hidden shadow-[0_8px_20px_rgba(10,5,90,0.12)]">
+        <div className="g-rise bg-white text-[var(--ink)] rounded-[18px] overflow-hidden shadow-[0_8px_20px_rgba(10,5,90,0.12)]" style={{ ["--stagger-index" as string]: 1 }}>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead>
@@ -223,16 +247,24 @@ export default function OrdersPage() {
                   <th className="px-4 py-2.5 font-semibold">{t("Actions")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="g-stagger">
                 {orders.map((o) => (
                   <tr
                     key={o.id}
                     className="border-b border-[var(--ink)]/6 last:border-0"
                   >
                     <td className="px-4 py-2.5 font-mono text-[12px]">
-                      {o.id.slice(0, 8)}…
+                      <CopyButton
+                        value={o.id}
+                        label={t("Copy order ID")}
+                        className="hover:text-[var(--bl)]"
+                      >
+                        {o.id.slice(0, 8)}…
+                      </CopyButton>
                     </td>
                     <td className="px-4 py-2.5 capitalize">
+                      <span className="inline-flex items-center gap-1.5">
+                      {isLiveStatus(o.status) && <StatusDot status={o.status} />}
                       <span
                         className={
                           o.status === "held"
@@ -247,6 +279,7 @@ export default function OrdersPage() {
                         }
                       >
                         {t(o.status)}
+                      </span>
                       </span>
                       {o.status === "failed" && (
                         <span className="block text-[10px] font-medium text-rose-500/80 normal-case mt-0.5">
@@ -269,7 +302,7 @@ export default function OrdersPage() {
                               type="button"
                               disabled={busyId === o.id}
                               onClick={() => syncProvider(o.id)}
-                              className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-[var(--bl)] text-white disabled:opacity-50"
+                              className="g-press text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-[var(--bl)] text-white disabled:opacity-50"
                             >
                               {busyId === o.id ? "…" : t("Sync")}
                             </button>
@@ -280,7 +313,7 @@ export default function OrdersPage() {
                               type="button"
                               disabled={busyId === o.id}
                               onClick={() => cancelOrder(o.id)}
-                              className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full border border-[var(--ink)]/30 text-[var(--ink)] disabled:opacity-50"
+                              className="g-press text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full border border-[var(--ink)]/30 text-[var(--ink)] disabled:opacity-50"
                             >
                               {t("Cancel")}
                             </button>
@@ -291,7 +324,7 @@ export default function OrdersPage() {
                           type="button"
                           disabled={busyId === o.id}
                           onClick={() => refillOrder(o.id)}
-                          className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-[var(--bl)] text-white disabled:opacity-50"
+                          className="g-press text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-[var(--bl)] text-white disabled:opacity-50"
                         >
                           {t("Refill")}
                         </button>
@@ -322,5 +355,13 @@ export default function OrdersPage() {
         {t("can be requested on eligible completed orders.")}
       </p>
     </div>
+  );
+}
+
+export default function OrdersPage() {
+  return (
+    <Suspense fallback={<SkeletonRows rows={5} />}>
+      <OrdersPageContent />
+    </Suspense>
   );
 }

@@ -64,13 +64,13 @@ export default function AccountPage() {
   }
 
   return (
-    <div className="pt-6">
+    <div className="pt-6 g-rise">
       <h1 className="text-2xl font-black uppercase tracking-tight">{t("Account")}</h1>
       <p className="mt-2 text-white/70 text-sm">
         {t("Change the password for this Galago account.")}
       </p>
 
-      <div className="mt-6 bg-white text-[var(--ink)] rounded-[22px] p-5 sm:p-6 shadow-[0_10px_30px_rgba(10,5,90,0.15)] max-w-lg">
+      <div className="g-rise mt-6 bg-white text-[var(--ink)] rounded-[22px] p-5 sm:p-6 shadow-[0_10px_30px_rgba(10,5,90,0.15)] max-w-lg">
         {error && (
           <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
             {error}

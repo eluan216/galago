@@ -336,7 +336,7 @@ export default function EsimPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="g-rise">
         <h1 className="text-2xl font-black uppercase tracking-tight text-white">
           eSIM
         </h1>
@@ -359,7 +359,7 @@ export default function EsimPage() {
         </div>
       )}
 
-      <section className={cardClass}>
+      <section className={`${cardClass} g-rise`} style={{ ["--stagger-index" as string]: 1 }}>
         <h2 className="text-[15px] font-black uppercase tracking-tight">
           {t("Find a plan")}
         </h2>
@@ -402,7 +402,7 @@ export default function EsimPage() {
               {t("No packages are available for this destination.")}
             </p>
           ) : (
-            <div className="grid gap-3">
+            <div className="g-stagger grid gap-3">
               {packages.map((item) => {
                 const networks =
                   item.locationNetworkList
@@ -415,7 +415,7 @@ export default function EsimPage() {
                 return (
                   <label
                     key={item.packageCode}
-                    className={`block rounded-xl border-2 p-4 cursor-pointer transition ${
+                    className={`g-tactile block rounded-xl border-2 p-4 cursor-pointer ${
                       selectedPackageCode === item.packageCode
                         ? "border-[var(--bl)] bg-[var(--bl)]/5"
                         : "border-[var(--ink)]/10 hover:border-[var(--ink)]/25"
@@ -492,7 +492,7 @@ export default function EsimPage() {
                 profile?.esimStatus === "GOT_RESOURCE" &&
                 profile?.smdpStatus === "RELEASED";
               return (
-                <article key={order.id} className={cardClass}>
+                <article key={order.id} className={`${cardClass} g-tactile`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h3 className="font-black">{order.package_name}</h3>

@@ -10,6 +10,14 @@ import {
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
 import { translate } from "@/lib/dashboard-language";
 import {
+  CountUpNumber,
+  EyeToggle,
+  SkeletonBlock,
+  SkeletonRows,
+  StatusDot,
+  useBalanceHidden,
+} from "@/components/MotionPrimitives";
+import {
   CRYPTO_PAY_OPTIONS,
   MIN_USD_DEPOSIT,
 } from "@/lib/crypto/currencies";
@@ -84,6 +92,7 @@ function WalletContent() {
   const [fiatLoading, setFiatLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [hidden, toggleHidden] = useBalanceHidden();
 
   useEffect(() => {
     if (searchParams.get("deposit") === "success") {
@@ -252,7 +261,7 @@ function WalletContent() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="g-rise">
         <h1 className="text-2xl font-black uppercase tracking-tight text-white">
           {t("Wallet")}
         </h1>
@@ -261,21 +270,44 @@ function WalletContent() {
         </p>
       </div>
 
-      <div className={cardClass}>
-        <p className="text-[12px] font-semibold uppercase tracking-wide text-[var(--mu)]">
-          {t("Available balance")}
-        </p>
-        <p className="text-3xl font-black tracking-tight mt-1 tabular-nums">
-          {balance === null
-            ? "\u2026"
-            : convertedBalance === null || displayCurrency === "NGN"
-              ? formatNaira(balance)
-              : formatCurrencyAmount(
-                  convertedBalance,
-                  displayCurrency,
-                  selectedCurrencyInfo?.decimal_digits ?? 2
+      <div className={`${cardClass} g-rise relative overflow-hidden`} style={{ ["--stagger-index" as string]: 1 }}>
+        <div className="g-wallet-sheen" aria-hidden />
+        <div className="relative flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-[var(--mu)]">
+              {t("Available balance")}
+            </p>
+            {balance === null ? (
+              <SkeletonBlock className="h-9 w-44 mt-2" />
+            ) : (
+              <p
+                className="g-balance text-3xl font-black tracking-tight mt-1 tabular-nums"
+                data-hidden={hidden ? "true" : "false"}
+                aria-live="polite"
+              >
+                {convertedBalance === null || displayCurrency === "NGN" ? (
+                  <CountUpNumber value={balance} format={formatNaira} />
+                ) : (
+                  <CountUpNumber
+                    value={convertedBalance}
+                    format={(n) =>
+                      formatCurrencyAmount(
+                        n,
+                        displayCurrency,
+                        selectedCurrencyInfo?.decimal_digits ?? 2
+                      )
+                    }
+                  />
                 )}
-        </p>
+              </p>
+            )}
+          </div>
+          <EyeToggle
+            hidden={hidden}
+            onToggle={toggleHidden}
+            className="w-10 h-10 rounded-full bg-[var(--ink)] text-white hover:bg-black"
+          />
+        </div>
         <label className="block text-[12px] font-semibold text-[var(--mu)] mt-4 mb-1.5">
           {t("Display balance in")}
         </label>
@@ -320,13 +352,26 @@ function WalletContent() {
         </div>
       )}
 
-      <div className={cardClass}>
+      <div className={`${cardClass} g-rise`} style={{ ["--stagger-index" as string]: 2 }}>
         <h2 className="text-[15px] font-black uppercase tracking-tight">
           {t("Fund with Naira")}
         </h2>
         <p className="text-[var(--mu)] text-[13px] mt-1 mb-4">
           {t("Card, bank transfer, USSD via Paystack.")}
         </p>
+        <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label={t("Quick amounts")}>
+          {[1000, 2000, 5000, 10000, 20000].map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className="g-chip"
+              aria-pressed={Number(fiatAmount) === preset}
+              onClick={() => setFiatAmount(String(preset))}
+            >
+              {formatNaira(preset * 100)}
+            </button>
+          ))}
+        </div>
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="flex-1">
             <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
@@ -353,7 +398,7 @@ function WalletContent() {
         </div>
       </div>
 
-      <div className={cardClass}>
+      <div className={`${cardClass} g-rise`} style={{ ["--stagger-index" as string]: 3 }}>
         <h2 className="text-[15px] font-black uppercase tracking-tight">
           {t("Fund with crypto")}
         </h2>
@@ -414,7 +459,7 @@ function WalletContent() {
           <h2 className="text-[13px] font-bold uppercase tracking-wide text-white mb-3">
             {t("Pending deposits")}
           </h2>
-          <div className="space-y-2">
+          <div className="g-stagger space-y-2">
             {pending.map((d) => (
               <div
                 key={d.id}
@@ -433,7 +478,8 @@ function WalletContent() {
                       {d.network ? ` \u00b7 ${d.network}` : ""}
                     </span>
                   </p>
-                  <p className="text-white/55 text-[11px] capitalize mt-0.5">
+                  <p className="text-white/55 text-[11px] capitalize mt-0.5 flex items-center gap-1.5">
+                    <StatusDot status={d.status} />
                     {d.status}
                   </p>
                 </div>
@@ -460,7 +506,7 @@ function WalletContent() {
         {ledger.length === 0 ? (
           <p className="text-white/60 text-[13px]">{t("No transactions yet.")}</p>
         ) : (
-          <div className="bg-white text-[var(--ink)] rounded-[18px] overflow-hidden shadow-[0_8px_20px_rgba(10,5,90,0.12)]">
+          <div className="g-rise bg-white text-[var(--ink)] rounded-[18px] overflow-hidden shadow-[0_8px_20px_rgba(10,5,90,0.12)]">
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="border-b border-[var(--ink)]/10 text-[var(--mu)] text-left">
@@ -472,7 +518,7 @@ function WalletContent() {
                   <th className="px-4 py-2.5 font-semibold">{t("Date")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="g-stagger">
                 {ledger.map((e) => (
                   <tr
                     key={e.id}
@@ -513,8 +559,9 @@ export default function WalletPage() {
   return (
     <Suspense
       fallback={
-        <div className="text-white/60 text-[13px]">
-          {translate(locale, "Loading wallet\u2026")}
+        <div className="space-y-4" role="status" aria-label={translate(locale, "Loading wallet\u2026")}>
+          <SkeletonBlock dark className="h-7 w-32" />
+          <SkeletonRows rows={3} />
         </div>
       }
     >

@@ -99,7 +99,7 @@ export default function TelegramPage() {
 
   return (
     <section className="max-w-xl space-y-5 text-white">
-      <div>
+      <div className="g-rise">
         <h1 className="text-2xl font-black uppercase tracking-tight">Telegram bot</h1>
         <p className="mt-2 text-sm text-white/70">
           Connect your Galago account to check your Naira wallet and place marketplace orders in Telegram.

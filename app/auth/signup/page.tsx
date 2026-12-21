@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { markSignInLaunchPending } from "@/components/SignInLaunch";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GalagoWordmark, GalagoMark } from "@/components/logo";
@@ -72,6 +73,7 @@ export default function SignUpPage() {
       return;
     }
 
+    markSignInLaunchPending();
     router.push("/dashboard");
     router.refresh();
   }

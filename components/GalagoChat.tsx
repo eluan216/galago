@@ -334,7 +334,7 @@ export function GalagoChat() {
           role="dialog"
           aria-label="Galago chat"
           aria-modal="false"
-          className={`absolute bottom-[78px] right-0 flex w-[calc(100vw-32px)] max-w-[390px] flex-col overflow-hidden rounded-[24px] border-2 border-[var(--ink)] bg-white text-[var(--ink)] shadow-[0_18px_50px_rgba(10,5,90,0.38)] ${
+          className={`g-chat-in absolute bottom-[78px] right-0 flex w-[calc(100vw-32px)] max-w-[390px] flex-col overflow-hidden rounded-[24px] border-2 border-[var(--ink)] bg-white text-[var(--ink)] shadow-[0_18px_50px_rgba(10,5,90,0.38)] ${
             inDashboard
               ? "h-[min(580px,calc(100vh-210px))] md:h-[min(580px,calc(100vh-120px))]"
               : "h-[min(580px,calc(100vh-120px))]"
@@ -382,7 +382,7 @@ export function GalagoChat() {
               {messages.map((message) => (
                 <div
                   key={message.id}
-                  className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                  className={`g-msg-in flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
                 >
                   <div
                     className={`max-w-[82%] whitespace-pre-wrap rounded-2xl px-3.5 py-3 text-[13px] leading-relaxed ${
@@ -431,7 +431,7 @@ export function GalagoChat() {
                     key={reply}
                     type="button"
                     onClick={() => void sendMessage(reply)}
-                    className="rounded-full border border-[var(--bl)] bg-white px-3 py-2 text-xs font-bold text-[var(--bl)] transition hover:bg-[var(--li)] hover:text-[var(--ink)]"
+                    className="g-press rounded-full border border-[var(--bl)] bg-white px-3 py-2 text-xs font-bold text-[var(--bl)] hover:bg-[var(--li)] hover:text-[var(--ink)]"
                   >
                     {reply}
                   </button>
@@ -476,7 +476,7 @@ export function GalagoChat() {
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className="group relative flex h-[62px] items-center gap-2.5 rounded-full border-2 border-[var(--ink)] bg-[var(--li)] px-3.5 text-[var(--ink)] shadow-[0_7px_0_var(--ink),0_12px_28px_rgba(10,5,90,0.32)] transition hover:-translate-y-1 hover:shadow-[0_9px_0_var(--ink),0_16px_32px_rgba(10,5,90,0.32)]"
+        className="g-gigi-launcher group relative flex h-[62px] items-center gap-2.5 rounded-full border-2 border-[var(--ink)] bg-[var(--li)] px-3.5 text-[var(--ink)] shadow-[0_7px_0_var(--ink),0_12px_28px_rgba(10,5,90,0.32)] transition hover:-translate-y-1 hover:shadow-[0_9px_0_var(--ink),0_16px_32px_rgba(10,5,90,0.32)]"
         aria-label={open ? "Close Galago chat" : "Open Galago chat"}
         aria-expanded={open}
       >

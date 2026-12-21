@@ -3,6 +3,7 @@ import { Bricolage_Grotesque } from "next/font/google";
 import { SeoJsonLd } from "@/components/SeoJsonLd";
 import { site, siteUrl } from "@/components/seo-content";
 import "./globals.css";
+import "./motion.css";
 
 const display = Bricolage_Grotesque({
   subsets: ["latin"],

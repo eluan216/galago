@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { GalagoMark } from "@/components/logo";
+import {
+  CountUpNumber,
+  EyeToggle,
+  useBalanceHidden,
+} from "@/components/MotionPrimitives";
 
 function formatNaira(kobo: number) {
   return new Intl.NumberFormat("en-NG", {
@@ -18,34 +22,12 @@ export function GalagoCard({
   balanceKobo: number;
   displayName: string;
 }) {
-  const [hidden, setHidden] = useState(false);
-  const [shown, setShown] = useState(0);
-
-  useEffect(() => {
-    const reduce =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) {
-      setShown(balanceKobo);
-      return;
-    }
-    const start = performance.now();
-    const from = 0;
-    const to = balanceKobo;
-    let raf = 0;
-    const tick = (t: number) => {
-      const p = Math.min((t - start) / 900, 1);
-      const e = 1 - Math.pow(1 - p, 3);
-      setShown(Math.round(from + (to - from) * e));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [balanceKobo]);
+  const [hidden, toggleHidden] = useBalanceHidden();
 
   return (
     <div className="galago-card relative aspect-[1.62/1] rounded-[28px] overflow-hidden shadow-[0_24px_50px_rgba(8,4,80,0.45)]">
       <div className="galago-sheen" aria-hidden />
+      <div className="g-wallet-sheen" aria-hidden />
       <div className="absolute -right-[8%] -top-[30%] w-[62%] aspect-square rounded-full bg-[var(--li)]" />
       <div
         className="absolute right-0 bottom-0 w-[48%] h-[58%] bg-[var(--ink)]"
@@ -63,55 +45,24 @@ export function GalagoCard({
         </span>
       </div>
       <div className="galago-card-pane absolute left-[5%] right-[5%] bottom-[6%] h-[55%] rounded-[20px] px-[6%] flex items-center justify-between text-white">
-        <div>
+        <div className="min-w-0">
           <small className="block text-[13px] font-medium text-white/90">
             Available balance
           </small>
           <output
-            className="font-display block text-[clamp(30px,8.4vw,42px)] font-bold leading-[1.05] my-1 tabular-nums"
+            className="g-balance font-display block text-[clamp(30px,8.4vw,42px)] font-bold leading-[1.05] my-1 tabular-nums"
+            data-hidden={hidden ? "true" : "false"}
             aria-live="polite"
           >
-            {hidden ? "₦•••••" : formatNaira(shown)}
+            <CountUpNumber value={balanceKobo} format={formatNaira} duration={900} />
           </output>
-          <div className="text-[14px] font-semibold">{displayName}</div>
+          <div className="text-[14px] font-semibold truncate">{displayName}</div>
         </div>
-        <button
-          type="button"
-          className="w-11 h-11 rounded-full border-0 bg-[var(--ink)] grid place-items-center shrink-0 hover:bg-black transition"
-          aria-pressed={hidden}
-          aria-label={hidden ? "Show balance" : "Hide balance"}
-          onClick={() => setHidden((h) => !h)}
-        >
-          {hidden ? (
-            <svg
-              viewBox="0 0 24 24"
-              className="w-5 h-5"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M17.94 17.94A10.07 10.07 0 0112 20c-6 0-10-8-10-8a18.45 18.45 0 015.06-5.94" />
-              <path d="M9.9 4.24A9.12 9.12 0 0112 4c6 0 10 8 10 8a18.5 18.5 0 01-2.16 3.19" />
-              <path d="M14.12 14.12a3 3 0 01-4.24-4.24" />
-              <line x1="1" y1="1" x2="23" y2="23" />
-            </svg>
-          ) : (
-            <svg
-              viewBox="0 0 24 24"
-              className="w-5 h-5"
-              fill="none"
-              stroke="#fff"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          )}
-        </button>
+        <EyeToggle
+          hidden={hidden}
+          onToggle={toggleHidden}
+          className="w-11 h-11 rounded-full border-0 bg-[var(--ink)] text-white hover:bg-black"
+        />
       </div>
     </div>
   );

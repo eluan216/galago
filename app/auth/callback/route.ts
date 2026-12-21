@@ -18,7 +18,12 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/auth/signin?error=auth`);
   }
 
-  const res = NextResponse.redirect(`${origin}${nextPath}`);
+  // Successful link-based sign-ins (Google OAuth, magic link, email confirm)
+  // land with ?launch=1 so the dashboard plays the sign-in launch once.
+  const launchPath = nextPath.startsWith("/dashboard")
+    ? `${nextPath}${nextPath.includes("?") ? "&" : "?"}launch=1`
+    : nextPath;
+  const res = NextResponse.redirect(`${origin}${launchPath}`);
   try {
     const supabase = createRouteClient(request as NextRequest, res);
     const ok = await completeAuthCallback(supabase, input);

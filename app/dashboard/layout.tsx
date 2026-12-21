@@ -8,6 +8,11 @@ import { DashboardMenu } from "@/components/DashboardMenu";
 import { DashboardMobileNav } from "@/components/DashboardMobileNav";
 import { DashboardAtmosphere } from "@/components/DashboardAtmosphere";
 import { GalagoChat } from "@/components/GalagoChat";
+import { SignInLaunch, SignInLaunchBoot } from "@/components/SignInLaunch";
+import {
+  DashboardPageTransition,
+  DashboardTopNav,
+} from "@/components/DashboardNav";
 import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
 
@@ -56,6 +61,20 @@ export default async function DashboardLayout({
     <DashboardLanguageProvider locale={locale}>
       <div className="dash-shell min-h-screen flex flex-col text-white">
         <DashboardAtmosphere />
+        <SignInLaunchBoot
+          firstName={
+            profile?.full_name?.trim()
+              ? profile.full_name.trim().split(/\s+/)[0]
+              : null
+          }
+        />
+        <SignInLaunch
+          firstName={
+            profile?.full_name?.trim()
+              ? profile.full_name.trim().split(/\s+/)[0]
+              : null
+          }
+        />
 
         <header className="sticky top-0 z-50 px-4 sm:px-6 py-3">
           <div className="max-w-[1080px] mx-auto flex items-center gap-3">
@@ -72,25 +91,14 @@ export default async function DashboardLayout({
               </span>
             </Link>
 
-            <nav
-              className="hidden md:flex items-center gap-1 p-1 rounded-full glass-nav ml-2"
-              aria-label="Main"
-            >
-              {[
+            <DashboardTopNav
+              items={[
                 ["/dashboard", "Overview"],
                 ["/dashboard/wallet", "Wallet"],
                 ["/dashboard/bills", "Bills"],
                 ["/dashboard/orders", "Orders"],
-              ].map(([href, label]) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="px-3.5 py-2.5 rounded-full text-white/80 hover:text-white hover:bg-white/12 text-[14px] font-semibold transition-colors"
-                >
-                  {translate(locale, label)}
-                </Link>
-              ))}
-            </nav>
+              ].map(([href, label]) => ({ href, label: translate(locale, label) }))}
+            />
 
             <div className="flex-1" />
 
@@ -102,7 +110,7 @@ export default async function DashboardLayout({
         </header>
 
         <main className="relative z-10 flex-1 px-4 sm:px-6 max-w-[1080px] mx-auto w-full pb-[calc(120px+env(safe-area-inset-bottom))] md:pb-14">
-          {children}
+          <DashboardPageTransition>{children}</DashboardPageTransition>
         </main>
 
         <DashboardMobileNav />

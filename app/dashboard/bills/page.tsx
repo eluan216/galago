@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { PROVIDER_MARKUP } from "@/lib/markups";
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
 import { translate } from "@/lib/dashboard-language";
+import { SkeletonRows } from "@/components/MotionPrimitives";
 
 type Category = { identifier: string; name: string };
 type Product = {
@@ -353,7 +354,7 @@ export default function BillsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="g-rise">
         <Link
           href="/dashboard"
           className="text-white/60 text-[12px] font-semibold hover:text-[var(--li)]"
@@ -386,7 +387,7 @@ export default function BillsPage() {
         </div>
       )}
 
-      <form onSubmit={submitPurchase} className={`${cardClass} space-y-4`}>
+      <form onSubmit={submitPurchase} className={`${cardClass} g-rise space-y-4`}>
         <div>
           <label className="block text-[12px] font-semibold text-[var(--mu)] mb-1.5">
             {t("Service type")}
@@ -601,15 +602,15 @@ export default function BillsPage() {
           {t("Recent VTpass purchases")}
         </h2>
         {loading ? (
-          <p className="text-white/60 text-[13px]">{t("Loading…")}</p>
+<SkeletonRows rows={3} />
         ) : transactions.length === 0 ? (
           <p className="text-white/60 text-[13px]">{t("No VTpass purchases yet.")}</p>
         ) : (
-          <div className="space-y-2">
+          <div className="g-stagger space-y-2">
             {transactions.map((transaction) => (
               <article
                 key={transaction.id}
-                className="bg-white text-[var(--ink)] rounded-[16px] p-4 shadow-[0_8px_20px_rgba(10,5,90,0.12)]"
+                className="g-tactile bg-white text-[var(--ink)] rounded-[16px] p-4 shadow-[0_8px_20px_rgba(10,5,90,0.12)]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">

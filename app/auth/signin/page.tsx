@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import { markSignInLaunchPending } from "@/components/SignInLaunch";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNextPath } from "@/lib/auth/google";
@@ -61,6 +62,7 @@ function SignInForm() {
       return;
     }
 
+    markSignInLaunchPending();
     router.push(next);
     router.refresh();
   }
