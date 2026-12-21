@@ -1,4 +1,8 @@
-import { galagoOrderTotalKobo } from "@/lib/marketplace/pricing";
+import {
+  galagoOrderTotalKobo,
+  offerOrderTotalKobo,
+  type PricedOfferRow,
+} from "@/lib/marketplace/pricing";
 
 /** Whole-kobo amounts. Always show kobo so ₦0.50 is not rounded to ₦0 or ₦1. */
 export function formatNairaKobo(kobo: number): string {
@@ -24,16 +28,24 @@ export function formatUnitNaira(rateKobo: number | string): string {
 }
 
 /**
- * Same hold as hold_order(): vendor NGN cost plus the silent flat profit.
- * `rateNgn` is the provider rate in naira (per 1,000, or a package price).
+ * Same hold as hold_order(). Pass an offer row to price USD offers with the
+ * markup + minimum-profit formula; a bare NGN rate uses the legacy formula
+ * (provider NGN cost plus the silent flat profit).
  */
 export function orderHoldKobo(
-  rateNgn: number | string | null | undefined,
+  rateOrOffer: number | string | null | undefined | PricedOfferRow,
   quantity: number,
   serviceType = "Default"
 ): number | null {
+  if (rateOrOffer && typeof rateOrOffer === "object") {
+    const total = offerOrderTotalKobo(
+      { ...rateOrOffer, service_type: rateOrOffer.service_type ?? serviceType },
+      quantity
+    );
+    return total > 0 ? total : null;
+  }
   const total = galagoOrderTotalKobo({
-    rateNgn: rateNgn ?? 0,
+    rateNgn: rateOrOffer ?? 0,
     quantity,
     serviceType,
   });

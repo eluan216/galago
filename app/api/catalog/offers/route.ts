@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { startingTotalKobo } from "@/lib/marketplace/pricing";
+import {
+  offerUsdPricing,
+  startingTotalKobo,
+  startingUsdOrderPrice,
+} from "@/lib/marketplace/pricing";
 import { sanitizeCatalogText } from "@/lib/marketplace/whitelabel";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimit } from "@/lib/security/rate-limit";
@@ -31,7 +35,7 @@ export async function GET(req: NextRequest) {
     const { data, error } = await admin
       .from("offers")
       .select(
-        "id, name, min_qty, max_qty, quality_tier, service_id, service_type, refill, cancel, dripfeed, rate_ngn"
+        "id, name, min_qty, max_qty, quality_tier, service_id, service_type, refill, cancel, dripfeed, rate_ngn, rate_usd, metadata"
       )
       .eq("service_id", serviceId)
       .eq("is_active", true)
@@ -39,23 +43,40 @@ export async function GET(req: NextRequest) {
       .limit(500);
     if (error) throw error;
 
-    const offers = (data || []).map((row) => ({
-      id: row.id,
-      name: sanitizeCatalogText(String(row.name || "Option")),
-      min_qty: Number(row.min_qty),
-      max_qty: Number(row.max_qty),
-      quality_tier: row.quality_tier,
-      service_id: row.service_id,
-      service_type: row.service_type || "Default",
-      refill: Boolean(row.refill),
-      cancel: Boolean(row.cancel),
-      dripfeed: Boolean(row.dripfeed),
-      starting_total_kobo: startingTotalKobo({
-        rateNgn: row.rate_ngn || 0,
-        minQty: Number(row.min_qty) || 1,
-        serviceType: row.service_type || "Default",
-      }),
-    }));
+    const offers = (data || []).map((row) => {
+      const usd = offerUsdPricing(row);
+      const usdStart = usd
+        ? startingUsdOrderPrice({
+            rateUsd: usd.providerRateUsd,
+            minQty: Number(row.min_qty) || 1,
+            serviceType: row.service_type || "Default",
+            markupPercent: usd.markupPercent,
+            minProfitUsd: usd.minProfitUsd,
+            fxRate: usd.fxRate,
+          })
+        : null;
+      return {
+        id: row.id,
+        name: sanitizeCatalogText(String(row.name || "Option")),
+        min_qty: Number(row.min_qty),
+        max_qty: Number(row.max_qty),
+        quality_tier: row.quality_tier,
+        service_id: row.service_id,
+        service_type: row.service_type || "Default",
+        refill: Boolean(row.refill),
+        cancel: Boolean(row.cancel),
+        dripfeed: Boolean(row.dripfeed),
+        starting_total_kobo: usdStart
+          ? usdStart.totalKobo
+          : startingTotalKobo({
+              rateNgn: row.rate_ngn || 0,
+              minQty: Number(row.min_qty) || 1,
+              serviceType: row.service_type || "Default",
+            }),
+        starting_total_usd: usdStart ? usdStart.totalUsd : null,
+        fx_rate: usdStart ? usdStart.fxRate : null,
+      };
+    });
 
     return NextResponse.json({ offers });
   } catch (err) {

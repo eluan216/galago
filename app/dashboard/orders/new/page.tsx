@@ -34,6 +34,8 @@ type Offer = {
   cancel: boolean;
   dripfeed: boolean;
   starting_total_kobo: number;
+  starting_total_usd?: number | null;
+  fx_rate?: number | null;
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -59,6 +61,29 @@ const ACTION_LABELS: Record<string, string> = {
   listeners: "Listeners",
   clicks: "Clicks",
 };
+
+function formatUsd(value: number) {
+  const digits = value !== 0 && Math.abs(value) < 0.01 ? 4 : 2;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value);
+}
+
+/** Dual display: "$1.23 (≈ ₦1,968)" in USD mode, "₦1,968 (≈ $1.23)" in NGN mode. */
+function formatDual(
+  kobo: number,
+  usd: number | null | undefined,
+  mode: "USD" | "NGN"
+) {
+  const naira = formatNaira(kobo);
+  if (usd == null || !Number.isFinite(usd)) return naira;
+  return mode === "USD"
+    ? formatUsd(usd) + " (≈ " + naira + ")"
+    : naira + " (≈ " + formatUsd(usd) + ")";
+}
 
 function formatNaira(kobo: number) {
   return new Intl.NumberFormat("en-NG", {
@@ -115,6 +140,8 @@ export default function NewOrderPage() {
   const [balance, setBalance] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [totalKobo, setTotalKobo] = useState(0);
+  const [totalUsd, setTotalUsd] = useState<number | null>(null);
+  const [priceCurrency, setPriceCurrency] = useState<"USD" | "NGN">("USD");
 
   const loadCatalogue = useCallback(async () => {
     const supabase = createClient();
@@ -361,6 +388,7 @@ export default function NewOrderPage() {
   useEffect(() => {
     if (!orderBody) {
       setTotalKobo(0);
+      setTotalUsd(null);
       return;
     }
     let cancelled = false;
@@ -372,9 +400,19 @@ export default function NewOrderPage() {
           body: JSON.stringify(orderBody),
         });
         const data = await res.json();
-        if (!cancelled) setTotalKobo(res.ok ? Number(data.total_kobo) || 0 : 0);
+        if (!cancelled) {
+          setTotalKobo(res.ok ? Number(data.total_kobo) || 0 : 0);
+          setTotalUsd(
+            res.ok && data.total_usd != null && Number.isFinite(Number(data.total_usd))
+              ? Number(data.total_usd)
+              : null
+          );
+        }
       } catch {
-        if (!cancelled) setTotalKobo(0);
+        if (!cancelled) {
+          setTotalKobo(0);
+          setTotalUsd(null);
+        }
       }
     }, 200);
     return () => {
@@ -591,7 +629,12 @@ export default function NewOrderPage() {
               </option>
               {filteredOffers.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.name} · {t("from")} {formatNaira(o.starting_total_kobo)}
+                  {o.name} · {t("from")}{" "}
+                  {formatDual(
+                    o.starting_total_kobo,
+                    o.starting_total_usd,
+                    priceCurrency
+                  )}
                 </option>
               ))}
             </select>
@@ -969,12 +1012,35 @@ export default function NewOrderPage() {
               </div>
             )}
 
+            {totalUsd != null && (
+              <div className="flex justify-end gap-1" role="group" aria-label="Price currency">
+                {(["USD", "NGN"] as const).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setPriceCurrency(code)}
+                    aria-pressed={priceCurrency === code}
+                    className={
+                      "rounded-lg border-2 px-2.5 py-1 text-[12px] font-bold " +
+                      (priceCurrency === code
+                        ? "border-[var(--ink)] bg-[var(--ink)] text-white"
+                        : "border-[var(--ink)]/10 text-[var(--mu)]")
+                    }
+                  >
+                    {code === "USD" ? "$ USD" : "₦ NGN"}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="bg-[var(--of)] border-2 border-[var(--ink)]/10 rounded-xl px-4 py-3 flex justify-between items-center">
               <span className="text-[var(--mu)] text-[13px] font-semibold">
                 {t("Total (held)")}
               </span>
               <span className="text-lg font-black tabular-nums">
-                {totalKobo ? formatNaira(totalKobo) : "—"}
+                {totalKobo
+                  ? formatDual(totalKobo, totalUsd, priceCurrency)
+                  : "—"}
               </span>
             </div>
           </>

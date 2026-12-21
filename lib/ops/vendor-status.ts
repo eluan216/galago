@@ -10,6 +10,17 @@ export type VendorFlag = {
   notes: string;
 };
 
+function envTrim(name: string): string | undefined {
+  const raw = process.env[name];
+  if (raw == null) return undefined;
+  const trimmed = raw.trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
+function smmEnabledFlag(): boolean {
+  return (envTrim("SMM24H_ENABLED") ?? envTrim("OWLET_ENABLED")) === "true";
+}
+
 function present(name: string): boolean {
   return Boolean(process.env[name]?.trim());
 }
@@ -20,8 +31,9 @@ export function vendorConfigurationStatus(): VendorFlag[] {
     present("VTPASS_PUBLIC_KEY") &&
     present("VTPASS_SECRET_KEY");
   const vtpassLive = process.env.VTPASS_ENVIRONMENT === "live";
-  const owletReady =
-    process.env.OWLET_ENABLED === "true" && present("OWLET_API_KEY");
+  const smmKey = present("SMM24H_API_KEY");
+  const enabledFlag = smmEnabledFlag();
+  const smmReady = enabledFlag && (smmKey || present("OWLET_API_KEY"));
   const esimPurchases = process.env.ESIM_ACCESS_PURCHASES_ENABLED === "true";
 
   return [
@@ -63,10 +75,14 @@ export function vendorConfigurationStatus(): VendorFlag[] {
         : "Catalogue can load; purchases stay disabled until ESIM_ACCESS_PURCHASES_ENABLED=true",
     },
     {
+      // id kept as "owlet" for admin view compatibility.
       id: "owlet",
-      label: "Owlet marketplace fulfilment",
-      configured: owletReady,
-      notes: "Requires OWLET_API_KEY and OWLET_ENABLED=true",
+      label: smmKey
+        ? "smm24h.com marketplace fulfilment (USD)"
+        : "Marketplace fulfilment (legacy key until SMM24H_API_KEY is set)",
+      configured: smmReady,
+      notes:
+        "Requires SMM24H_API_KEY (or legacy OWLET_API_KEY) and SMM24H_ENABLED=true (or legacy OWLET_ENABLED=true)",
     },
     {
       id: "telegram",

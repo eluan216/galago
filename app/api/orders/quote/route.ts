@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { previewBilledQuantity } from "@/lib/marketplace/order-input";
-import { galagoOrderTotalKobo } from "@/lib/marketplace/pricing";
+import {
+  galagoOrderTotalKobo,
+  offerUsdPricing,
+  priceUsdOrder,
+} from "@/lib/marketplace/pricing";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 
@@ -31,7 +35,9 @@ export async function POST(req: NextRequest) {
     const admin = createAdminClient();
     const { data: offer, error } = await admin
       .from("offers")
-      .select("id, min_qty, max_qty, service_type, dripfeed, rate_ngn, is_active")
+      .select(
+        "id, min_qty, max_qty, service_type, dripfeed, rate_ngn, rate_usd, metadata, is_active"
+      )
       .eq("id", offerId)
       .eq("is_active", true)
       .maybeSingle();
@@ -49,6 +55,27 @@ export async function POST(req: NextRequest) {
     );
     if (billed == null || billed < 1) {
       return apiError(400, "Enter the order details to see the total");
+    }
+
+    const usd = offerUsdPricing(offer);
+    if (usd) {
+      const price = priceUsdOrder({
+        rateUsd: usd.providerRateUsd,
+        billedQuantity: billed,
+        serviceType: String(offer.service_type || "Default"),
+        markupPercent: usd.markupPercent,
+        minProfitUsd: usd.minProfitUsd,
+        fxRate: usd.fxRate,
+      });
+      if (!price) return apiError(400, "Could not price this order");
+      return NextResponse.json({
+        ok: true,
+        total_kobo: price.totalKobo,
+        total_usd: price.totalUsd,
+        fx_rate: price.fxRate,
+        currency: "USD",
+        quantity: billed,
+      });
     }
 
     const total = galagoOrderTotalKobo({
