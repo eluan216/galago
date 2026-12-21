@@ -1,7 +1,10 @@
 /**
  * POST /api/catalog/sync
  * Pull the live service list and upsert it into platforms → services →
- * offers. Rates are stored as NGN. Throttled to once every 6 hours.
+ * offers. smm24h.com rates are USD: offers store rate_usd plus the customer
+ * NGN rate converted at the active USD→NGN rate (recorded in
+ * catalog_sync.fx_rate). Legacy NGN rates are stored as NGN. Throttled to
+ * once every 6 hours.
  *
  * Body { force: true } skips the TTL. Only an admin session or admin secret
  * may force a rebuild.
@@ -15,14 +18,24 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isOwletEnabled, owletServices } from "@/lib/providers/owlet";
+import {
+  isOwletEnabled,
+  owletServices,
+  providerUsesUsdRates,
+} from "@/lib/providers/owlet";
+import { getUsdNgnRate } from "@/lib/marketplace/fx";
 import { buildCatalogPlan } from "@/lib/providers/owlet-catalog";
 import {
   fetchCatalogServiceKeys,
   pruneStaleOffers,
   syncCatalogActivation,
 } from "@/lib/catalog/sync-cleanup";
-import { orderProfitKobo } from "@/lib/marketplace/pricing";
+import {
+  orderProfitKobo,
+  smmMarkupPercent,
+  smmMinProfitUsd,
+  USD_PRICING_MODEL,
+} from "@/lib/marketplace/pricing";
 import { CATALOG_UNAVAILABLE, SERVICE_UNAVAILABLE } from "@/lib/marketplace/whitelabel";
 import { requireAdminRequest } from "@/lib/security/admin-session";
 import { isCronAuthorized } from "@/lib/security/cron";
@@ -62,7 +75,14 @@ async function runSync(admin: SupabaseClient, force: boolean) {
     }
 
     const live = await owletServices();
-    const plan = buildCatalogPlan(live);
+    const usdMode = providerUsesUsdRates();
+    const fx = usdMode ? await getUsdNgnRate() : null;
+    const markupPercent = smmMarkupPercent();
+    const minProfitUsd = smmMinProfitUsd();
+    const plan = buildCatalogPlan(
+      live,
+      fx ? { fxRate: fx.rate, markupPercent, minProfitUsd } : null
+    );
 
     if (plan.offers.length === 0) {
       return NextResponse.json(
@@ -71,12 +91,38 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       );
     }
 
+    const settingsNow = new Date().toISOString();
     await admin.from("galago_settings").upsert(
-      {
-        key: "order_profit_kobo",
-        value: String(orderProfitKobo()),
-        updated_at: new Date().toISOString(),
-      },
+      usdMode && fx
+        ? [
+            {
+              key: "smm_pricing_model",
+              value: USD_PRICING_MODEL,
+              updated_at: settingsNow,
+            },
+            {
+              key: "smm_markup_percent",
+              value: String(markupPercent),
+              updated_at: settingsNow,
+            },
+            {
+              key: "smm_min_profit_usd",
+              value: String(minProfitUsd),
+              updated_at: settingsNow,
+            },
+            {
+              key: "smm_fx_rate",
+              value: String(fx.rate),
+              updated_at: settingsNow,
+            },
+          ]
+        : [
+            {
+              key: "order_profit_kobo",
+              value: String(orderProfitKobo()),
+              updated_at: settingsNow,
+            },
+          ],
       { onConflict: "key" }
     );
 
@@ -130,8 +176,12 @@ async function runSync(admin: SupabaseClient, force: boolean) {
         provider: "owlet",
         synced_at: new Date().toISOString(),
         service_count: offers.length,
-        fx_rate: null,
-        note: `${plan.platforms.length} platforms, ${plan.services.length} services, pruned ${pruned}`,
+        fx_rate: fx ? fx.rate : null,
+        note:
+          `${plan.platforms.length} platforms, ${plan.services.length} services, pruned ${pruned}` +
+          (fx
+            ? `, USD pricing: fx ${fx.rate} (${fx.source}), markup ${markupPercent}%, min profit $${minProfitUsd}`
+            : ""),
         refresh_requested_at: null,
       },
       { onConflict: "provider" }
@@ -144,6 +194,9 @@ async function runSync(admin: SupabaseClient, force: boolean) {
       services: plan.services.length,
       offers: offers.length,
       pruned,
+      pricing: usdMode ? "usd" : "ngn",
+      fx_rate: fx ? fx.rate : null,
+      fx_source: fx ? fx.source : null,
       synced_at: new Date().toISOString(),
     });
   } catch (err) {

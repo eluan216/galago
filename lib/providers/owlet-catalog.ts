@@ -1,9 +1,15 @@
 /**
  * Upstream catalogue → Galago catalog.
  *
- * Provider `rate` values are already NGN per 1,000 units (or a fixed NGN
+ * Legacy provider `rate` values are NGN per 1,000 units (or a fixed NGN
  * package price for Package / Custom Comments Package). Galago stores that
  * vendor rate for server-side charging and adds a silent flat order profit.
+ *
+ * With USD pricing (smm24h.com) the provider `rate` is USD. Galago stores the
+ * provider USD rate (offers.rate_usd + metadata.provider_rate_usd), the
+ * customer retail USD rate (metadata.customer_rate_usd = rate * (1 + markup%)),
+ * and the customer retail NGN rate (offers.rate_ngn = customer USD * fx).
+ * hold_order() prices USD offers from rate_usd + metadata.pricing.
  *
  * Services are grouped by platform + action (followers, views, likes…),
  * derived from the service *name* — not the platform category alone.
@@ -15,6 +21,10 @@ import {
 } from "@/lib/marketplace/service-types";
 import { sanitizeCatalogText } from "@/lib/marketplace/whitelabel";
 import { flagEnabled, type OwletService } from "@/lib/providers/owlet";
+import {
+  buildUsdPricingSnapshot,
+  type UsdPricingConfig,
+} from "@/lib/marketplace/pricing";
 
 const PLATFORM_ALIASES: Record<string, string> = {
   instagram: "Instagram",
@@ -338,6 +348,7 @@ export type CatalogOfferRow = {
   name: string;
   rate_kobo: number;
   rate_ngn: number;
+  rate_usd?: number | null;
   min_qty: number;
   max_qty: number;
   quality_tier: string;
@@ -548,7 +559,17 @@ export function catalogActivationPlan(input: {
   };
 }
 
-export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
+export type CatalogUsdPricing = UsdPricingConfig;
+
+function roundTo(value: number, decimals: number): number {
+  const f = 10 ** decimals;
+  return Math.round(value * f) / f;
+}
+
+export function buildCatalogPlan(
+  raw: OwletCatalogService[],
+  usdPricing?: CatalogUsdPricing | null
+): CatalogPlan {
   const platformMap = new Map<string, CatalogPlatformRow>();
   const serviceMap = new Map<string, CatalogServiceRow>();
   const candidates: Array<{
@@ -562,6 +583,19 @@ export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
     const serviceType = normalizeServiceType(typeLabel) || "Default";
 
     const rate = Number(s.rate);
+    const usd =
+      usdPricing && usdPricing.fxRate > 0
+        ? {
+            providerRateUsd: rate,
+            customerRateUsd: roundTo(
+              rate * (1 + usdPricing.markupPercent / 100),
+              8
+            ),
+          }
+        : null;
+    const storedRateNgn = usd
+      ? roundTo(usd.customerRateUsd * usdPricing!.fxRate, 6)
+      : rate;
     const min = positiveInt(s.min);
     const max = positiveInt(s.max);
     if (!Number.isFinite(rate) || rate <= 0) continue;
@@ -612,8 +646,9 @@ export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
       row: {
         provider_code: String(s.service),
         // Kept for NOT NULL / sort compatibility. Charging uses rate_ngn.
-        rate_kobo: Math.max(0.0001, (rate * 100) / 1000),
-        rate_ngn: rate,
+        rate_kobo: Math.max(0.0001, (storedRateNgn * 100) / 1000),
+        rate_ngn: storedRateNgn,
+        ...(usd ? { rate_usd: usd.providerRateUsd } : {}),
         min_qty: min,
         max_qty: max,
         quality_tier: serviceType.toLowerCase().replace(/\s+/g, "-"),
@@ -627,7 +662,24 @@ export function buildCatalogPlan(raw: OwletCatalogService[]): CatalogPlan {
           provider: "fulfillment",
           service_id: s.service,
           service_type: serviceType,
-          rate_ngn: rate,
+          rate_ngn: storedRateNgn,
+          ...(usd && usdPricing
+            ? {
+                provider_currency: "USD",
+                provider_rate_usd: usd.providerRateUsd,
+                customer_rate_usd: usd.customerRateUsd,
+                customer_rate_ngn: storedRateNgn,
+                fx_rate: usdPricing.fxRate,
+                markup_percent: usdPricing.markupPercent,
+                min_profit_usd: usdPricing.minProfitUsd,
+                pricing: buildUsdPricingSnapshot({
+                  providerRateUsd: usd.providerRateUsd,
+                  markupPercent: usdPricing.markupPercent,
+                  minProfitUsd: usdPricing.minProfitUsd,
+                  fxRate: usdPricing.fxRate,
+                }),
+              }
+            : {}),
           refill,
           cancel,
           dripfeed,

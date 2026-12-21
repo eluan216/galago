@@ -50,6 +50,8 @@ export type OrderField =
 const TYPE_ALIASES: Record<string, SupportedServiceType> = {
   default: "Default",
   package: "Package",
+  // smm24h "Special" services are fixed one-off packages (min = max = 1).
+  special: "Package",
   "custom comments": "Custom Comments",
   "custom comments package": "Custom Comments Package",
   subscriptions: "Subscriptions",

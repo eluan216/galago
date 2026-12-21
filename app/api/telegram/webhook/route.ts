@@ -55,7 +55,10 @@ import {
   type CatalogCallback,
 } from "@/lib/telegram/catalog";
 import { logServerError, validateTargetLink } from "@/lib/security/http";
-import { startingTotalKobo } from "@/lib/marketplace/pricing";
+import {
+
+  offerStartingTotalKobo,
+} from "@/lib/marketplace/pricing";
 import { telegramSupportedType, normalizeServiceType } from "@/lib/marketplace/service-types";
 import { sanitizeCatalogText } from "@/lib/marketplace/whitelabel";
 import { rateLimit } from "@/lib/security/rate-limit";
@@ -310,7 +313,7 @@ async function showOffers(
   }
   const { data, error } = await admin
     .from("offers")
-    .select("id, name, rate_ngn, min_qty, service_type")
+    .select("id, name, rate_ngn, rate_usd, metadata, min_qty, service_type")
     .eq("service_id", serviceId)
     .eq("is_active", true)
     .order("rate_ngn")
@@ -319,10 +322,9 @@ async function showOffers(
   const rows = (data || []).map((row) => ({
     id: String(row.id),
     name: sanitizeCatalogText(String(row.name || "Option")),
-    starting_total_kobo: startingTotalKobo({
-      rateNgn: row.rate_ngn || 0,
-      minQty: Number(row.min_qty) || 1,
-      serviceType: String(row.service_type || "Default"),
+    starting_total_kobo: offerStartingTotalKobo({
+      ...row,
+      service_type: String(row.service_type || "Default"),
     }),
   }));
   const keyboard = offerKeyboard(String(service.platform_id), serviceId, rows, page);
@@ -585,7 +587,9 @@ async function handleCommand(
 async function loadActiveOffer(admin: Admin, offerId: string) {
   const { data, error } = await admin
     .from("offers")
-    .select("id, name, rate_ngn, min_qty, max_qty, service_id, service_type, is_active")
+    .select(
+      "id, name, rate_ngn, rate_usd, metadata, min_qty, max_qty, service_id, service_type, is_active"
+    )
     .eq("id", offerId)
     .eq("is_active", true)
     .maybeSingle();
@@ -596,6 +600,8 @@ async function loadActiveOffer(admin: Admin, offerId: string) {
     id: String(data.id),
     name: sanitizeCatalogText(String(data.name || "Order")),
     rate_kobo: data.rate_ngn as number | string,
+    rate_usd: data.rate_usd as number | string | null,
+    metadata: data.metadata as unknown,
     min_qty: Number(data.min_qty),
     max_qty: Number(data.max_qty),
     service_type: String(data.service_type || "Default"),
@@ -674,10 +680,12 @@ async function showQuantity(
     view,
     quantityCard({
       name: offer.name,
-      rateKobo: startingTotalKobo({
-        rateNgn: offer.rate_kobo,
-        minQty: offer.min_qty,
-        serviceType: offer.service_type,
+      rateKobo: offerStartingTotalKobo({
+        rate_ngn: offer.rate_kobo,
+        rate_usd: offer.rate_usd,
+        metadata: offer.metadata,
+        min_qty: offer.min_qty,
+        service_type: offer.service_type,
       }),
       min: offer.min_qty,
       max: offer.max_qty,
@@ -747,11 +755,16 @@ async function handleTarget(
     );
     return;
   }
-  const total = orderHoldKobo(
-    state.rate_kobo,
-    state.quantity || 0,
-    state.service_type || "Default"
-  );
+  const pricedOffer = state.offer_id
+    ? await loadActiveOffer(admin, state.offer_id)
+    : null;
+  const total = pricedOffer
+    ? orderHoldKobo(
+        pricedOffer,
+        state.quantity || 0,
+        pricedOffer.service_type || "Default"
+      )
+    : null;
   if (!total || !state.offer_name || !state.quantity) {
     await saveState(admin, telegramUserId, {});
     await present(view, htmlNotice("That order expired. Send /order to start again."), menuKeyboard());
@@ -886,11 +899,7 @@ async function placeFromState(
     return;
   }
 
-  const preview = orderHoldKobo(
-    offer.rate_kobo,
-    state.quantity,
-    offer.service_type
-  );
+  const preview = orderHoldKobo(offer, state.quantity, offer.service_type);
   if (!preview) {
     await saveState(admin, telegramUserId, {});
     await present(view, htmlNotice("That price is no longer valid. Send /order to start again."), menuKeyboard());

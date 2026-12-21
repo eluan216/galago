@@ -1,10 +1,52 @@
 /**
  * Upstream SMM panel API used for Galago growth-order fulfilment.
  * Server-only. User-facing routes must never echo vendor names or raw errors.
- * Env: OWLET_API_KEY, OWLET_API_URL (optional), OWLET_ENABLED=true
+ * Env (new names win, legacy names are the fallback so production keeps
+ * working until the SMM24H_* variables are set):
+ *   SMM24H_API_KEY  (fallback OWLET_API_KEY)
+ *   SMM24H_API_URL  (default https://smm24h.com/api/v2 once SMM24H_API_KEY is
+ *                    set; otherwise legacy OWLET_API_URL / theowlet)
+ *   SMM24H_ENABLED  (fallback OWLET_ENABLED)
  */
 
-const DEFAULT_URL = "https://theowlet.com/api/v2";
+const DEFAULT_URL = "https://smm24h.com/api/v2";
+const LEGACY_DEFAULT_URL = "https://theowlet.com/api/v2";
+
+function envValue(name: string): string | undefined {
+  const raw = process.env[name];
+  if (raw == null) return undefined;
+  const trimmed = raw.trim();
+  return trimmed === "" ? undefined : trimmed;
+}
+
+function configuredApiKey(): string | undefined {
+  return envValue("SMM24H_API_KEY") || envValue("OWLET_API_KEY");
+}
+
+function configuredApiUrl(): string {
+  const smmUrl = envValue("SMM24H_API_URL");
+  if (smmUrl) return smmUrl;
+  if (envValue("SMM24H_API_KEY")) return DEFAULT_URL;
+  return envValue("OWLET_API_URL") || LEGACY_DEFAULT_URL;
+}
+
+/**
+ * True when fulfilment runs against the USD-priced smm24h.com panel.
+ * Catalogue rates are then treated as USD.
+ */
+export function providerUsesUsdRates(): boolean {
+  if (envValue("SMM24H_API_KEY")) return true;
+  try {
+    const host = new URL(configuredApiUrl()).hostname.toLowerCase();
+    return host === "smm24h.com" || host.endsWith(".smm24h.com");
+  } catch {
+    return false;
+  }
+}
+
+export function activeProviderId(): "smm24h" | "owlet" {
+  return providerUsesUsdRates() ? "smm24h" : "owlet";
+}
 export const STATUS_BATCH_LIMIT = 100;
 
 export type OwletService = {
@@ -30,18 +72,18 @@ export type OwletOrderStatus = {
 };
 
 function apiUrl() {
-  const raw = (process.env.OWLET_API_URL || DEFAULT_URL).trim();
+  const raw = configuredApiUrl();
   let parsed: URL;
   try {
     parsed = new URL(raw);
   } catch {
-    throw new Error("OWLET_API_URL is not a valid URL");
+    throw new Error("Provider API URL is not a valid URL");
   }
   if (parsed.protocol !== "https:") {
-    throw new Error("OWLET_API_URL must use https");
+    throw new Error("Provider API URL must use https");
   }
   if (parsed.username || parsed.password) {
-    throw new Error("OWLET_API_URL host is not allowed");
+    throw new Error("Provider API URL host is not allowed");
   }
   const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
   if (
@@ -58,21 +100,20 @@ function apiUrl() {
     host === "[::1]" ||
     host === "metadata.google.internal"
   ) {
-    throw new Error("OWLET_API_URL host is not allowed");
+    throw new Error("Provider API URL host is not allowed");
   }
   return parsed.toString();
 }
 
 function apiKey() {
-  const key = process.env.OWLET_API_KEY;
-  if (!key) throw new Error("OWLET_API_KEY is not set");
+  const key = configuredApiKey();
+  if (!key) throw new Error("SMM24H_API_KEY is not set");
   return key;
 }
 
 export function isOwletEnabled() {
-  return (
-    process.env.OWLET_ENABLED === "true" && Boolean(process.env.OWLET_API_KEY)
-  );
+  const flag = envValue("SMM24H_ENABLED") ?? envValue("OWLET_ENABLED");
+  return flag === "true" && Boolean(configuredApiKey());
 }
 
 /** True when offer.provider_code is a real numeric service id (not "demo"). */

@@ -7,7 +7,7 @@ export const CATALOG_UNAVAILABLE =
   "Live catalogue is unavailable — showing saved services.";
 
 const VENDOR_PATTERN =
-  /theowlet\.com|theowlet|owlet|perfect\s*panel|perfectpanel/gi;
+  /smm24h\.com|smm[\s_-]*24h|theowlet\.com|theowlet|owlet|perfect\s*panel|perfectpanel/gi;
 
 const PROVIDER_ERROR_PATTERN =
   /not enough funds|incorrect request|invalid api|api key|neworder|error_balance|funds/i;
@@ -49,7 +49,7 @@ export function userFacingErrorMessage(
   if (containsVendorLeak(raw) || PROVIDER_ERROR_PATTERN.test(raw)) {
     return SERVICE_UNAVAILABLE;
   }
-  if (/owlet|theowlet|http\s*\d{3}|non-json/i.test(raw)) {
+  if (/owlet|theowlet|smm[\s_-]*24h|http\s*\d{3}|non-json/i.test(raw)) {
     return SERVICE_UNAVAILABLE;
   }
   return raw;

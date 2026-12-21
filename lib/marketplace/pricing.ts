@@ -155,3 +155,282 @@ export function startingTotalKobo(input: {
     profitKobo: input.profitKobo,
   });
 }
+
+/* -------------------------------------------------------------------------
+ * USD-canonical pricing (smm24h.com).
+ *
+ * smm24h.com quotes `rate` in USD: per 1,000 units for quantity-based types,
+ * or a flat package price for Package / Custom Comments Package.
+ *
+ *   providerCostUsd  = package ? rateUsd : billedQty * rateUsd / 1000
+ *   profitUsd        = max(providerCostUsd * markup% / 100, minProfitUsd)
+ *   totalUsd         = providerCostUsd + profitUsd
+ *   totalNgn         = ceil(totalUsd * fxRate)          (whole naira)
+ *
+ * The same arithmetic runs inside hold_order() for offers that carry rate_usd,
+ * using the pricing snapshot stored on the offer (metadata.pricing).
+ * ---------------------------------------------------------------------- */
+
+export const DEFAULT_SMM_MARKUP_PERCENT = 35;
+export const DEFAULT_SMM_MIN_PROFIT_USD = 0.25;
+export const USD_PRICING_MODEL = "usd_markup_v1";
+
+type EnvRecord = Record<string, string | undefined>;
+
+export type UsdPricingConfig = {
+  markupPercent: number;
+  minProfitUsd: number;
+  fxRate: number;
+};
+
+/** Snapshot persisted on offers.metadata.pricing and orders.metadata.pricing. */
+export type UsdPricingSnapshot = UsdPricingConfig & {
+  model: typeof USD_PRICING_MODEL;
+  providerRateUsd: number;
+};
+
+export function smmMarkupPercent(env: EnvRecord = process.env): number {
+  const raw = env.SMM_MARKUP_PERCENT;
+  if (raw == null || raw.trim() === "") return DEFAULT_SMM_MARKUP_PERCENT;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 1000) {
+    return DEFAULT_SMM_MARKUP_PERCENT;
+  }
+  return value;
+}
+
+export function smmMinProfitUsd(env: EnvRecord = process.env): number {
+  const raw = env.SMM_MIN_PROFIT_USD;
+  if (raw == null || raw.trim() === "") return DEFAULT_SMM_MIN_PROFIT_USD;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0 || value > 10_000) {
+    return DEFAULT_SMM_MIN_PROFIT_USD;
+  }
+  return value;
+}
+
+function positiveNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function nonNegativeNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+function roundUsd(value: number, decimals = 6): number {
+  const f = 10 ** decimals;
+  return Math.round(value * f) / f;
+}
+
+/** Provider cost in USD for a billed quantity (or one package). */
+export function providerCostUsd(input: {
+  rateUsd: string | number;
+  billedQuantity: number;
+  serviceType?: string | null;
+}): number {
+  const rate = positiveNumber(input.rateUsd);
+  if (rate == null) return 0;
+  if (isPackageServiceType(input.serviceType)) return rate;
+  const qty = input.billedQuantity;
+  if (!Number.isInteger(qty) || qty < 1 || qty > 1_000_000_000) return 0;
+  return (qty * rate) / 1000;
+}
+
+export type UsdOrderPrice = {
+  totalUsd: number;
+  providerCostUsd: number;
+  profitUsd: number;
+  fxRate: number;
+  totalNgn: number;
+  providerCostNgn: number;
+  profitNgn: number;
+  totalKobo: number;
+  markupPercent: number;
+  minProfitUsd: number;
+};
+
+/**
+ * Customer price for a USD-rated offer.
+ * NGN total is rounded UP to a whole naira; kobo = totalNgn * 100.
+ */
+export function priceUsdOrder(input: {
+  rateUsd: string | number;
+  billedQuantity: number;
+  serviceType?: string | null;
+  markupPercent?: number;
+  minProfitUsd?: number;
+  fxRate: number;
+}): UsdOrderPrice | null {
+  const fx = positiveNumber(input.fxRate);
+  if (fx == null) return null;
+  const markup = nonNegativeNumber(input.markupPercent) ?? smmMarkupPercent();
+  const minProfit = nonNegativeNumber(input.minProfitUsd) ?? smmMinProfitUsd();
+  const cost = providerCostUsd(input);
+  if (!(cost > 0)) return null;
+
+  const profit = Math.max((cost * markup) / 100, minProfit);
+  const totalUsd = cost + profit;
+  // Guard against binary floating point pushing an exact integer over.
+  const totalNgn = Math.ceil(totalUsd * fx - 1e-7);
+  if (!Number.isSafeInteger(totalNgn) || totalNgn <= 0) return null;
+  const providerCostNgn = roundUsd(cost * fx, 2);
+  return {
+    totalUsd: roundUsd(totalUsd),
+    providerCostUsd: roundUsd(cost, 8),
+    profitUsd: roundUsd(profit),
+    fxRate: fx,
+    totalNgn,
+    providerCostNgn,
+    profitNgn: roundUsd(totalNgn - providerCostNgn, 2),
+    totalKobo: totalNgn * 100,
+    markupPercent: markup,
+    minProfitUsd: minProfit,
+  };
+}
+
+/** Starting (minimum) order price for catalogue cards. */
+export function startingUsdOrderPrice(input: {
+  rateUsd: string | number;
+  minQty: number;
+  serviceType?: string | null;
+  markupPercent?: number;
+  minProfitUsd?: number;
+  fxRate: number;
+}): UsdOrderPrice | null {
+  const billedQuantity = isPackageServiceType(input.serviceType)
+    ? 1
+    : Math.max(1, Math.floor(input.minQty) || 1);
+  return priceUsdOrder({ ...input, billedQuantity });
+}
+
+export function buildUsdPricingSnapshot(input: {
+  providerRateUsd: number;
+  markupPercent: number;
+  minProfitUsd: number;
+  fxRate: number;
+}): UsdPricingSnapshot {
+  return {
+    model: USD_PRICING_MODEL,
+    providerRateUsd: input.providerRateUsd,
+    markupPercent: input.markupPercent,
+    minProfitUsd: input.minProfitUsd,
+    fxRate: input.fxRate,
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return value as Record<string, unknown>;
+}
+
+/**
+ * Read the USD pricing snapshot from an offer row. Returns null for legacy
+ * NGN-priced offers (no rate_usd), which keep the old flat-profit formula.
+ */
+export function offerUsdPricing(offer: {
+  rate_usd?: unknown;
+  metadata?: unknown;
+}): UsdPricingSnapshot | null {
+  const meta = asRecord(offer.metadata);
+  const snap = asRecord(meta.pricing);
+  const providerRateUsd =
+    positiveNumber(offer.rate_usd) ??
+    positiveNumber(snap.providerRateUsd) ??
+    positiveNumber(meta.provider_rate_usd);
+  if (providerRateUsd == null) return null;
+  const fxRate = positiveNumber(snap.fxRate) ?? positiveNumber(meta.fx_rate);
+  if (fxRate == null) return null;
+  return {
+    model: USD_PRICING_MODEL,
+    providerRateUsd,
+    markupPercent: nonNegativeNumber(snap.markupPercent) ?? smmMarkupPercent(),
+    minProfitUsd: nonNegativeNumber(snap.minProfitUsd) ?? smmMinProfitUsd(),
+    fxRate,
+  };
+}
+
+export function formatUsd(value: number): string {
+  const n = Number.isFinite(value) ? value : 0;
+  const digits = n !== 0 && Math.abs(n) < 0.01 ? 4 : 2;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(n);
+}
+
+
+export type PricedOfferRow = {
+  rate_ngn?: unknown;
+  rate_usd?: unknown;
+  metadata?: unknown;
+  min_qty?: unknown;
+  service_type?: unknown;
+};
+
+/**
+ * Order total in kobo for an offer row, using USD markup pricing when the
+ * offer carries a USD rate and the legacy NGN + flat profit formula otherwise.
+ * Mirrors hold_order().
+ */
+export function offerOrderTotalKobo(
+  offer: PricedOfferRow,
+  billedQuantity: number
+): number {
+  const serviceType =
+    typeof offer.service_type === 'string' && offer.service_type
+      ? offer.service_type
+      : 'Default';
+  const usd = offerUsdPricing(offer);
+  if (usd) {
+    const price = priceUsdOrder({
+      rateUsd: usd.providerRateUsd,
+      billedQuantity,
+      serviceType,
+      markupPercent: usd.markupPercent,
+      minProfitUsd: usd.minProfitUsd,
+      fxRate: usd.fxRate,
+    });
+    return price ? price.totalKobo : 0;
+  }
+  return galagoOrderTotalKobo({
+    rateNgn: (offer.rate_ngn as string | number | null) || 0,
+    quantity: billedQuantity,
+    serviceType,
+  });
+}
+
+/** Starting total in kobo for an offer row (USD or legacy pricing). */
+export function offerStartingTotalKobo(offer: PricedOfferRow): number {
+  const serviceType =
+    typeof offer.service_type === 'string' && offer.service_type
+      ? offer.service_type
+      : 'Default';
+  const minQty = Number(offer.min_qty) || 1;
+  const quantity = isPackageServiceType(serviceType) ? 1 : Math.max(1, minQty);
+  return offerOrderTotalKobo(offer, quantity);
+}
+
+/** Starting total in USD for an offer row, or null for legacy NGN offers. */
+export function offerStartingTotalUsd(offer: PricedOfferRow): number | null {
+  const usd = offerUsdPricing(offer);
+  if (!usd) return null;
+  const serviceType =
+    typeof offer.service_type === 'string' && offer.service_type
+      ? offer.service_type
+      : 'Default';
+  const price = startingUsdOrderPrice({
+    rateUsd: usd.providerRateUsd,
+    minQty: Number(offer.min_qty) || 1,
+    serviceType,
+    markupPercent: usd.markupPercent,
+    minProfitUsd: usd.minProfitUsd,
+    fxRate: usd.fxRate,
+  });
+  return price ? price.totalUsd : null;
+}
