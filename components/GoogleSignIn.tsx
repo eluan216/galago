@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { markSignInLaunchPending } from "@/components/SignInLaunch";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -234,6 +235,7 @@ function GoogleIdentityButton({
           await arm(gis, false);
           return;
         }
+        markSignInLaunchPending();
         router.push(safeNextPath(nextPathRef.current));
         router.refresh();
       } catch (err) {

@@ -4,6 +4,7 @@ import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
 import { GalagoCard } from "@/components/GalagoCard";
 import { featureTelegramEnabled } from "@/lib/product-flags";
+import { StaggerReveal, StatusDot, CopyButton } from "@/components/MotionPrimitives";
 
 function formatNaira(kobo: number) {
   return new Intl.NumberFormat("en-NG", {
@@ -116,7 +117,7 @@ export default async function DashboardPage() {
 
   return (
     <div className="dash-overview space-y-5 sm:space-y-6 pb-4">
-      <div className="text-white">
+      <StaggerReveal index={0} className="text-white">
         <h1 className="font-display text-[clamp(31px,5.2vw,46px)] font-bold leading-[1.04]">
           {t(greetingFor())},{" "}
           <span className="greeting-name">{name}</span>
@@ -124,28 +125,28 @@ export default async function DashboardPage() {
         <p className="mt-2 text-white/75 text-[15px]">
           {t("Your Galago snapshot")}
         </p>
-      </div>
+      </StaggerReveal>
 
       <div className="dash-grid">
-        <section className="dash-card-col" aria-label="Galago Card">
+        <StaggerReveal index={1} as="section" className="dash-card-col" >
           <GalagoCard balanceKobo={balance} displayName={displayName} />
           <div className="flex gap-3 mt-5">
             <Link
               href="/dashboard/wallet"
-              className="flex-1 inline-flex items-center justify-center min-h-[52px] rounded-[14px] bg-[var(--li)] text-[var(--ink)] font-bold text-[15px] hover:brightness-105 transition"
+              className="g-press flex-1 inline-flex items-center justify-center min-h-[52px] rounded-[14px] bg-[var(--li)] text-[var(--ink)] font-bold text-[15px] hover:brightness-105"
             >
               {t("Fund wallet")}
             </Link>
             <Link
               href="/dashboard/orders/new"
-              className="flex-1 inline-flex items-center justify-center min-h-[52px] rounded-[14px] text-white font-bold text-[15px] border border-white/35 bg-white/10 hover:bg-white/20 transition"
+              className="g-press flex-1 inline-flex items-center justify-center min-h-[52px] rounded-[14px] text-white font-bold text-[15px] border border-white/35 bg-white/10 hover:bg-white/20"
             >
               {t("New order")}
             </Link>
           </div>
-        </section>
+        </StaggerReveal>
 
-        <section className="dash-svc-col dash-panel" aria-labelledby="services-heading">
+        <StaggerReveal index={2} as="section" className="dash-svc-col dash-panel">
           <div className="dash-panel-head">
             <div>
               <p className="dash-eyebrow">{t("Everything Galago")}</p>
@@ -155,7 +156,7 @@ export default async function DashboardPage() {
             </div>
             <span className="dash-count">{liveCount} live</span>
           </div>
-          <div className="grid grid-cols-1 min-[520px]:grid-cols-2 gap-3">
+          <div className="g-stagger grid grid-cols-1 min-[520px]:grid-cols-2 gap-3">
             {services.map((s) =>
               s.live ? (
                 <Link
@@ -200,9 +201,11 @@ export default async function DashboardPage() {
               )
             )}
           </div>
-        </section>
+        </StaggerReveal>
 
-        <section
+        <StaggerReveal
+          index={3}
+          as="section"
           className="dash-ord-col dash-panel"
           aria-labelledby="orders-heading"
         >
@@ -237,11 +240,13 @@ export default async function DashboardPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="g-stagger">
                   {recentOrders.map((o) => (
                     <tr key={o.id} className="dash-row">
                       <td className="py-3.5 pr-2 font-mono text-[13px]">
-                        {o.id.slice(0, 8)}\u2026
+                        <CopyButton value={o.id} label="Copy order ID">
+                          {o.id.slice(0, 8)}\u2026
+                        </CopyButton>
                       </td>
                       <td className="py-3.5 pr-2">
                         <span
@@ -255,7 +260,7 @@ export default async function DashboardPage() {
                                   : "bg-[#eef0ff] text-[var(--ink)]"
                           }`}
                         >
-                          <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                          <StatusDot status={o.status} />
                           {o.status.charAt(0).toUpperCase() + o.status.slice(1)}
                         </span>
                       </td>
@@ -281,7 +286,7 @@ export default async function DashboardPage() {
               </Link>
             </p>
           )}
-        </section>
+        </StaggerReveal>
       </div>
     </div>
   );

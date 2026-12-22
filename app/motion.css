@@ -1,0 +1,429 @@
+/* ── Motion system (added for sign-in launch + dashboard polish) ─────────
+   GPU-friendly: only transform / opacity / filter. Everything below is
+   switched off under prefers-reduced-motion at the end of this block. */
+:root {
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Entrance: fade + 10px rise, staggered via --stagger-index */
+@keyframes g-rise {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.g-rise {
+  animation: g-rise 0.56s var(--ease-out-expo) both;
+  animation-delay: calc(var(--stagger-index, 0) * 60ms);
+}
+/* While the sign-in launch overlay is up, hold entrances until it lifts */
+html[data-galago-launch="on"] .g-rise {
+  animation-play-state: paused;
+}
+
+/* Stagger children of a list/table body automatically */
+.g-stagger > * {
+  animation: g-rise 0.5s var(--ease-out-expo) both;
+  animation-delay: calc(min(var(--i, 0), 10) * 45ms);
+}
+.g-stagger > :nth-child(1) { --i: 0; }
+.g-stagger > :nth-child(2) { --i: 1; }
+.g-stagger > :nth-child(3) { --i: 2; }
+.g-stagger > :nth-child(4) { --i: 3; }
+.g-stagger > :nth-child(5) { --i: 4; }
+.g-stagger > :nth-child(6) { --i: 5; }
+.g-stagger > :nth-child(7) { --i: 6; }
+.g-stagger > :nth-child(8) { --i: 7; }
+.g-stagger > :nth-child(n + 9) { --i: 8; }
+html[data-galago-launch="on"] .g-stagger > * {
+  animation-play-state: paused;
+}
+
+/* Dashboard page content transition (re-keyed per route) */
+@keyframes g-page-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.g-page-in {
+  animation: g-page-in 0.34s var(--ease-out-soft) both;
+}
+
+/* Tactile surfaces: white panels and list cards */
+.g-tactile {
+  transition: transform 0.2s var(--ease-out-soft), box-shadow 0.2s var(--ease-out-soft),
+    border-color 0.2s ease;
+}
+@media (hover: hover) {
+  .g-tactile:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 28px -16px rgba(6, 3, 70, 0.45),
+      0 2px 4px rgba(16, 8, 90, 0.05);
+  }
+}
+.g-tactile:active {
+  transform: translateY(0) scale(0.985);
+  transition-duration: 0.08s;
+}
+
+/* Press feedback for buttons/links that aren't the chunky .btn-galago */
+.g-press {
+  transition: transform 0.16s var(--ease-out-soft), background-color 0.16s ease,
+    box-shadow 0.16s ease, filter 0.16s ease, border-color 0.16s ease;
+}
+@media (hover: hover) {
+  .g-press:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+.g-press:active:not(:disabled) {
+  transform: translateY(0) scale(0.975);
+  transition-duration: 0.07s;
+}
+
+/* Service tiles: add press feedback on top of existing hover lift */
+.svc-tile:active:not(.svc-tile-ghost) {
+  transform: translateY(-1px) scale(0.985);
+  transition-duration: 0.08s;
+}
+
+/* Skeleton shimmer (replaces plain "Loading…" text) */
+@keyframes g-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.g-skeleton {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, #eceef7 0%, #f7f8fd 45%, #eceef7 90%);
+  background-size: 200% 100%;
+  animation: g-shimmer 1.6s linear infinite;
+}
+.g-skeleton--dark {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.2) 45%,
+    rgba(255, 255, 255, 0.1) 90%
+  );
+  background-size: 200% 100%;
+}
+
+/* Live status dot for open orders */
+.g-live-dot {
+  position: relative;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  flex: none;
+}
+.g-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: currentColor;
+  animation: g-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes g-ping {
+  0% { transform: scale(1); opacity: 0.55; }
+  80%, 100% { transform: scale(2.6); opacity: 0; }
+}
+
+/* Price readout: brief lime wash when the total changes */
+@keyframes g-price-flash {
+  0% { background-color: rgba(200, 245, 27, 0.55); }
+  100% { background-color: rgba(200, 245, 27, 0); }
+}
+.g-price-flash {
+  animation: g-price-flash 0.7s var(--ease-out-soft) both;
+  border-radius: 8px;
+}
+
+/* Balance hide/show: blur + fade between states */
+.g-balance {
+  transition: filter 0.28s var(--ease-out-soft), opacity 0.28s ease;
+  will-change: filter;
+}
+.g-balance[data-hidden="true"] {
+  filter: blur(9px);
+  opacity: 0.75;
+  user-select: none;
+}
+
+/* Copy feedback pop */
+@keyframes g-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.g-pop { animation: g-pop 0.28s var(--ease-out-soft) both; }
+
+/* Wallet card ambient sheen: one slow lime-tinted pass, very low opacity */
+.g-wallet-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.g-wallet-sheen::before {
+  content: "";
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  left: -60%;
+  width: 45%;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.55) 45%,
+    rgba(200, 245, 27, 0.18) 55%,
+    transparent 100%
+  );
+  transform: skewX(-14deg) translateX(0);
+  animation: g-sheen 9s ease-in-out infinite;
+  animation-delay: 1.2s;
+}
+@keyframes g-sheen {
+  0%, 62% { transform: skewX(-14deg) translateX(0); }
+  88%, 100% { transform: skewX(-14deg) translateX(420%); }
+}
+
+/* Preset chips */
+.g-chip {
+  border: 1.5px solid rgba(15, 11, 59, 0.14);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: transform 0.16s var(--ease-out-soft), border-color 0.16s ease,
+    background-color 0.16s ease, color 0.16s ease;
+}
+@media (hover: hover) {
+  .g-chip:hover { border-color: var(--bl); color: var(--bl); transform: translateY(-1px); }
+}
+.g-chip:active { transform: scale(0.96); transition-duration: 0.07s; }
+.g-chip[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+/* Top nav active pill */
+.dash-topnav-link {
+  position: relative;
+  transition: color 0.18s ease, background-color 0.22s var(--ease-out-soft);
+}
+.dash-topnav-link[aria-current="page"] {
+  color: var(--ink);
+  background: var(--li);
+}
+.dash-topnav-link[aria-current="page"]:hover {
+  color: var(--ink);
+  background: var(--li);
+}
+
+/* Mobile nav: press + icon lift on active */
+.dash-mobile-nav a {
+  transition: background-color 0.24s var(--ease-out-soft), color 0.24s ease,
+    transform 0.12s ease;
+}
+.dash-mobile-nav a:active { transform: scale(0.95); }
+.dash-mobile-nav a svg { transition: transform 0.24s var(--ease-out-soft); }
+.dash-mobile-nav a[aria-current="page"] svg { transform: translateY(-1px) scale(1.06); }
+
+/* Gigi launcher press */
+.g-gigi-launcher:active {
+  transform: translateY(2px) scale(0.98);
+  transition-duration: 0.08s;
+}
+@keyframes g-chat-in {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.g-chat-in {
+  transform-origin: bottom right;
+  animation: g-chat-in 0.28s var(--ease-out-expo) both;
+}
+@keyframes g-msg-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.g-msg-in { animation: g-msg-in 0.26s var(--ease-out-soft) both; }
+
+/* ── Sign-in launch overlay ─────────────────────────────────────────── */
+.g-launch {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--night);
+  cursor: pointer;
+  animation: g-launch-in 0.18s ease calc(0ms + var(--launch-sync, 0ms)) both;
+  -webkit-tap-highlight-color: transparent;
+}
+@keyframes g-launch-in { from { opacity: 0; } to { opacity: 1; } }
+.g-launch--boot { display: none; }
+html[data-galago-launch="on"] .g-launch--boot { display: grid; }
+
+.g-launch__field {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 80% at 50% -20%, #2a1bf7 0%, transparent 55%),
+    linear-gradient(165deg, #0c0840 0%, #150d7a 42%, #0a0570 72%, #07051f 100%);
+}
+.g-launch__halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(78vw, 460px);
+  height: min(78vw, 460px);
+  margin-left: calc(min(78vw, 460px) / -2);
+  margin-top: calc(min(78vw, 460px) / -2 - 28px);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(200, 245, 27, 0.2) 0%,
+    rgba(200, 245, 27, 0.06) 38%,
+    transparent 68%
+  );
+  animation: g-launch-halo 1.1s var(--ease-out-soft) calc(0ms + var(--launch-sync, 0ms)) both;
+}
+@keyframes g-launch-halo {
+  from { opacity: 0; transform: scale(0.7); }
+  to { opacity: 1; transform: scale(1); }
+}
+.g-launch__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 24px;
+}
+.g-launch__emblem {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  display: grid;
+  place-items: center;
+}
+.g-launch__emblem img {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 22px;
+  box-shadow: 0 18px 40px -18px rgba(4, 2, 40, 0.9),
+    0 0 0 1px rgba(255, 255, 255, 0.14);
+  animation: g-launch-emblem 0.62s var(--ease-out-expo) calc(0ms + var(--launch-sync, 0ms)) both;
+}
+@keyframes g-launch-emblem {
+  from { opacity: 0; transform: scale(0.86); }
+  to { opacity: 1; transform: scale(1); }
+}
+.g-launch__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 26px;
+  border: 1.5px solid rgba(200, 245, 27, 0.55);
+  opacity: 0;
+  animation: g-launch-ring 0.95s var(--ease-out-soft) calc(0.18s + var(--launch-sync, 0ms)) both;
+}
+@keyframes g-launch-ring {
+  0% { opacity: 0.8; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.55); }
+}
+.g-launch__title {
+  margin: 26px 0 0;
+  color: #fff;
+  font-family: var(--font-display), Outfit, system-ui, sans-serif;
+  font-weight: 700;
+  font-size: clamp(26px, 5vw, 34px);
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+  animation: g-rise 0.5s var(--ease-out-expo) calc(0.26s + var(--launch-sync, 0ms)) both;
+}
+.g-launch__title span { color: var(--li); }
+.g-launch__sub {
+  margin: 8px 0 0;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 14px;
+  font-weight: 500;
+  animation: g-rise 0.5s var(--ease-out-expo) calc(0.36s + var(--launch-sync, 0ms)) both;
+}
+.g-launch__track {
+  position: relative;
+  margin-top: 26px;
+  width: 132px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  animation: g-launch-in 0.3s ease calc(0.4s + var(--launch-sync, 0ms)) both;
+}
+.g-launch__track::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--li);
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation: g-launch-sweep 0.78s cubic-bezier(0.65, 0, 0.35, 1) calc(0.3s + var(--launch-sync, 0ms)) both;
+}
+@keyframes g-launch-sweep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.g-launch[data-leaving="true"] {
+  pointer-events: none;
+  animation: g-launch-out 0.32s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.g-launch[data-leaving="true"] .g-launch__stage {
+  animation: g-launch-stage-out 0.32s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes g-launch-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes g-launch-stage-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, -10px, 0) scale(1.01); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .g-rise,
+  .g-stagger > *,
+  .g-page-in,
+  .g-skeleton,
+  .g-live-dot::after,
+  .g-price-flash,
+  .g-pop,
+  .g-wallet-sheen::before,
+  .g-chat-in,
+  .g-msg-in,
+  .g-launch,
+  .g-launch * {
+    animation: none !important;
+  }
+  .g-rise,
+  .g-stagger > * { opacity: 1; transform: none; }
+  .g-live-dot::after { display: none; }
+  .g-wallet-sheen::before { display: none; }
+  .g-tactile,
+  .g-press,
+  .g-chip,
+  .g-balance,
+  .svc-tile,
+  .dash-mobile-nav a,
+  .dash-mobile-nav a svg {
+    transition: none !important;
+  }
+  .g-tactile:hover,
+  .g-press:hover,
+  .svc-tile:hover {
+    transform: none;
+  }
+}

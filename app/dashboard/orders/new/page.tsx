@@ -12,6 +12,7 @@ import {
   SUBSCRIPTION_DELAYS,
   type OrderField,
 } from "@/lib/marketplace/service-types";
+import { PricePulse, SkeletonBlock } from "@/components/MotionPrimitives";
 
 type Platform = { id: string; name: string };
 type Service = {
@@ -463,7 +464,7 @@ export default function NewOrderPage() {
 
   return (
     <div className="max-w-lg space-y-6">
-      <div>
+      <div className="g-rise">
         <Link
           href="/dashboard/orders"
           className="text-white/60 text-[12px] font-semibold hover:text-[var(--li)] transition-colors"
@@ -485,7 +486,8 @@ export default function NewOrderPage() {
 
       <form
         onSubmit={handleSubmit}
-        className="bg-white text-[var(--ink)] rounded-[22px] p-5 sm:p-6 space-y-4 shadow-[0_10px_30px_rgba(10,5,90,0.15)]"
+        className="g-rise bg-white text-[var(--ink)] rounded-[22px] p-5 sm:p-6 space-y-4 shadow-[0_10px_30px_rgba(10,5,90,0.15)]"
+        style={{ ["--stagger-index" as string]: 1 }}
       >
         {error && (
           <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[13px] space-y-1">
@@ -539,7 +541,7 @@ export default function NewOrderPage() {
                       key={a.id}
                       type="button"
                       onClick={() => resetFromAction(a.id)}
-                      className={`px-3.5 py-2 rounded-full text-[13px] font-bold border-2 transition ${
+                      className={`g-press px-3.5 py-2 rounded-full text-[13px] font-bold border-2 ${
                         active
                           ? "bg-[var(--bl)] border-[var(--bl)] text-white"
                           : "border-[var(--ink)]/15 text-[var(--ink)] hover:border-[var(--bl)]"
@@ -1021,7 +1023,7 @@ export default function NewOrderPage() {
                     onClick={() => setPriceCurrency(code)}
                     aria-pressed={priceCurrency === code}
                     className={
-                      "rounded-lg border-2 px-2.5 py-1 text-[12px] font-bold " +
+                      "g-press rounded-lg border-2 px-2.5 py-1 text-[12px] font-bold transition-colors " +
                       (priceCurrency === code
                         ? "border-[var(--ink)] bg-[var(--ink)] text-white"
                         : "border-[var(--ink)]/10 text-[var(--mu)]")
@@ -1033,15 +1035,25 @@ export default function NewOrderPage() {
               </div>
             )}
 
-            <div className="bg-[var(--of)] border-2 border-[var(--ink)]/10 rounded-xl px-4 py-3 flex justify-between items-center">
+            <div
+              className="bg-[var(--of)] border-2 border-[var(--ink)]/10 rounded-xl px-4 py-3 flex justify-between items-center"
+              aria-live="polite"
+            >
               <span className="text-[var(--mu)] text-[13px] font-semibold">
                 {t("Total (held)")}
               </span>
-              <span className="text-lg font-black tabular-nums">
-                {totalKobo
-                  ? formatDual(totalKobo, totalUsd, priceCurrency)
-                  : "—"}
-              </span>
+              {offerId && !totalKobo ? (
+                <SkeletonBlock className="h-6 w-36" />
+              ) : (
+                <PricePulse
+                  value={`${totalKobo}|${totalUsd}|${priceCurrency}`}
+                  className="text-lg font-black"
+                >
+                  {totalKobo
+                    ? formatDual(totalKobo, totalUsd, priceCurrency)
+                    : "—"}
+                </PricePulse>
+              )}
             </div>
           </>
         )}
