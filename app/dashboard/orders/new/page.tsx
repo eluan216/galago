@@ -13,6 +13,11 @@ import {
   type OrderField,
 } from "@/lib/marketplace/service-types";
 import { PricePulse, SkeletonBlock } from "@/components/MotionPrimitives";
+import {
+  resolveSelectedPlatform,
+  type MenuPlatform,
+  type MenuService,
+} from "@/lib/catalog/menu";
 
 type Platform = { id: string; name: string };
 type Service = {
@@ -143,39 +148,46 @@ export default function NewOrderPage() {
   const [totalKobo, setTotalKobo] = useState(0);
   const [totalUsd, setTotalUsd] = useState<number | null>(null);
   const [priceCurrency, setPriceCurrency] = useState<"USD" | "NGN">("USD");
+  const [catalogueError, setCatalogueError] = useState<string | null>(null);
 
   const loadCatalogue = useCallback(async () => {
-    const supabase = createClient();
-    const [{ data: plats }, { data: svcs }] = await Promise.all([
-      supabase
-        .from("platforms")
-        .select("id, name")
-        .eq("is_active", true)
-        .order("sort_order")
-        .order("name"),
-      supabase
-        .from("services")
-        .select("id, name, platform_id, category, action, offers(count)")
-        .eq("is_active", true)
-        .eq("offers.is_active", true)
-        .order("name"),
-    ]);
-    setPlatforms(plats || []);
-    setServices(
-      ((svcs as unknown as Array<
-        Service & { offers?: { count: number }[] }
-      >) || [])
-        .map((s) => ({
-          id: s.id,
-          name: s.name,
-          platform_id: s.platform_id,
-          category: s.category,
-          action: s.action || "engagement",
-          offerCount: s.offers?.[0]?.count ?? 0,
-        }))
-        .filter((s) => s.offerCount > 0)
-    );
-  }, []);
+    // The menu is built server-side (/api/catalog/menu) with the admin client.
+    // Reading services with an an embedded offers count from the browser fails
+    // with 403 since offers became column-restricted, which made every
+    // platform show "No services for this platform yet".
+    try {
+      const res = await fetch("/api/catalog/menu", { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCatalogueError(
+          t("Could not load services right now. Please refresh the page.")
+        );
+        return;
+      }
+      const plats = (data.platforms as MenuPlatform[]) || [];
+      const svcs = ((data.services as MenuService[]) || []).filter(
+        (svc) => svc.offerCount > 0
+      );
+      const populated = new Set(svcs.map((svc) => svc.platform_id));
+      const visible = plats.filter((p) => populated.has(p.id));
+      setPlatforms(visible);
+      setServices(svcs);
+      setPlatform((current) =>
+        resolveSelectedPlatform(current, {
+          platforms: visible,
+          defaultPlatformId:
+            typeof data.defaultPlatformId === "string"
+              ? data.defaultPlatformId
+              : "",
+        })
+      );
+      setCatalogueError(null);
+    } catch {
+      setCatalogueError(
+        t("Could not load services right now. Please refresh the page.")
+      );
+    }
+  }, [t]);
 
   useEffect(() => {
     async function load() {
@@ -530,7 +542,8 @@ export default function NewOrderPage() {
             </label>
             {actionsForPlatform.length === 0 ? (
               <p className="text-[13px] text-[var(--mu)]">
-                {t("No services for this platform yet. Wait for catalogue sync or try another platform.")}
+                {catalogueError ||
+                  t("No services for this platform yet. Wait for catalogue sync or try another platform.")}
               </p>
             ) : (
               <div className="flex flex-wrap gap-2">
