@@ -26,6 +26,7 @@ export const RESET_PASSWORD_PATH = "/auth/reset-password";
 export const SET_PASSWORD_PATH = "/auth/set-password";
 export const FORGOT_PASSWORD_PATH = "/auth/forgot-password";
 export const RESEND_CONFIRMATION_PATH = "/auth/resend-confirmation";
+export const MAGIC_LINK_PATH = "/auth/magic-link";
 export const DEFAULT_AUTH_NEXT_PATH = "/dashboard";
 export { MIN_PASSWORD_LENGTH };
 
@@ -138,6 +139,7 @@ export function authCallbackFailurePath(
     case "signup":
       return `${RESEND_CONFIRMATION_PATH}?error=expired`;
     case "magiclink":
+      return `${MAGIC_LINK_PATH}?error=expired`;
     case "email_change":
     case "email":
       return "/auth/signin?error=auth";

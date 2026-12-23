@@ -16,7 +16,8 @@ export async function middleware(request: NextRequest) {
     request.nextUrl.pathname.startsWith("/auth/signin") ||
     request.nextUrl.pathname.startsWith("/auth/signup") ||
     request.nextUrl.pathname.startsWith("/auth/forgot-password") ||
-    request.nextUrl.pathname.startsWith("/auth/resend-confirmation");
+    request.nextUrl.pathname.startsWith("/auth/resend-confirmation") ||
+    request.nextUrl.pathname.startsWith("/auth/magic-link");
 
   if (!url || !anonKey) {
     console.error(
@@ -91,5 +92,6 @@ export const config = {
     "/auth/signup",
     "/auth/forgot-password",
     "/auth/resend-confirmation",
+    "/auth/magic-link",
   ],
 };

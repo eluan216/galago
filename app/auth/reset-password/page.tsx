@@ -80,16 +80,16 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
+    <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-[var(--bl)]">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
+        <div className="text-center mb-6 sm:mb-8">
           <Link href="/" className="inline-flex justify-center">
             <GalagoWordmark />
           </Link>
           <p className="mt-3 text-white/70 text-sm">Set your password</p>
         </div>
 
-        <div className="glass-panel p-8">
+        <div className="glass-panel p-6 sm:p-8">
           {sessionState === "loading" && (
             <p className="text-center text-white/60 text-sm">Checking your link…</p>
           )}
@@ -106,12 +106,20 @@ export default function ResetPasswordPage() {
                 This link is invalid or has expired. Request a new password
                 reset, or ask for a new invitation if you were invited.
               </p>
-              <p className="mt-5 text-center text-sm">
+              <p className="mt-6 text-center text-sm">
                 <Link
                   href="/auth/forgot-password"
                   className="text-[var(--li)] font-semibold hover:underline"
                 >
                   Request a new reset link
+                </Link>
+              </p>
+              <p className="mt-3 text-center text-sm text-white/60">
+                <Link
+                  href="/auth/signin"
+                  className="text-white/80 font-semibold hover:text-[var(--li)] hover:underline"
+                >
+                  Back to sign in
                 </Link>
               </p>
             </>
@@ -125,7 +133,7 @@ export default function ResetPasswordPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-5">
                 <div>
                   <label
                     htmlFor="reset-password"

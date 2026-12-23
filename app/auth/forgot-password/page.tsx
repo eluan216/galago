@@ -64,7 +64,7 @@ function ForgotPasswordForm() {
 
   if (sent) {
     return (
-      <div className="glass-panel p-8 text-center">
+      <div className="glass-panel p-6 sm:p-8 text-center">
         <GalagoMark className="w-16 h-16 mx-auto mb-4" />
         <h1 className="text-xl font-black uppercase tracking-tight mb-2">
           Check your email
@@ -85,68 +85,68 @@ function ForgotPasswordForm() {
   }
 
   return (
-        <div className="glass-panel p-8">
-          {error && (
-            <div className="mb-4 p-3 rounded-xl bg-[var(--rel)]/15 border border-[var(--rel)]/40 text-[var(--rel)] text-sm">
-              {error}
-            </div>
-          )}
-
-          <p className="text-white/70 text-sm mb-5">
-            Enter the email on your Galago account. We will send a link to
-            choose a new password.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="forgot-email"
-                className="block text-sm text-white/70 mb-1.5 font-medium"
-              >
-                Email
-              </label>
-              <input
-                id="forgot-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="w-full bg-white/10 border border-white/25 rounded-xl px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:border-[var(--li)] transition"
-                placeholder="you@example.com"
-              />
-            </div>
-
-            {turnstileSiteKey && (
-              <Turnstile
-                key={botAttempt}
-                siteKey={turnstileSiteKey}
-                onToken={setBotToken}
-              />
-            )}
-
-            <button type="submit" disabled={loading} className="btn-galago w-full">
-              {loading ? "Sending reset link…" : "Send reset link"}
-            </button>
-          </form>
-
-          <p className="mt-5 text-center text-sm text-white/70">
-            Remembered it?{" "}
-            <Link
-              href="/auth/signin"
-              className="text-[var(--li)] font-semibold hover:underline"
-            >
-              Sign in
-            </Link>
-          </p>
+    <div className="glass-panel p-6 sm:p-8">
+      {error && (
+        <div className="mb-5 p-3 rounded-xl bg-[var(--rel)]/15 border border-[var(--rel)]/40 text-[var(--rel)] text-sm">
+          {error}
         </div>
+      )}
+
+      <p className="text-white/70 text-sm mb-5">
+        Enter the email on your Galago account. We will send a link to
+        choose a new password.
+      </p>
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div>
+          <label
+            htmlFor="forgot-email"
+            className="block text-sm text-white/70 mb-1.5 font-medium"
+          >
+            Email
+          </label>
+          <input
+            id="forgot-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className="w-full bg-white/10 border border-white/25 rounded-xl px-4 py-3 text-white placeholder:text-white/40 focus:outline-none focus:border-[var(--li)] transition"
+            placeholder="you@example.com"
+          />
+        </div>
+
+        {turnstileSiteKey && (
+          <Turnstile
+            key={botAttempt}
+            siteKey={turnstileSiteKey}
+            onToken={setBotToken}
+          />
+        )}
+
+        <button type="submit" disabled={loading} className="btn-galago w-full">
+          {loading ? "Sending reset link…" : "Send reset link"}
+        </button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-white/70">
+        Remembered it?{" "}
+        <Link
+          href="/auth/signin"
+          className="text-[var(--li)] font-semibold hover:underline"
+        >
+          Sign in
+        </Link>
+      </p>
+    </div>
   );
 }
 
 export default function ForgotPasswordPage() {
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
+    <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-[var(--bl)]">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
+        <div className="text-center mb-6 sm:mb-8">
           <Link href="/" className="inline-flex justify-center">
             <GalagoWordmark />
           </Link>
@@ -158,6 +158,16 @@ export default function ForgotPasswordPage() {
         >
           <ForgotPasswordForm />
         </Suspense>
+
+        <p className="mt-5 text-center text-sm text-white/60">
+          Prefer no password?{" "}
+          <Link
+            href="/auth/magic-link"
+            className="text-white/85 font-semibold hover:text-[var(--li)] hover:underline"
+          >
+            Sign in with an email link
+          </Link>
+        </p>
       </div>
     </main>
   );

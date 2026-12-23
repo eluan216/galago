@@ -228,7 +228,10 @@ test("callback failure paths send recovery, invite, and signup to the right page
     authCallbackFailurePath({ type: "signup" }),
     "/auth/resend-confirmation?error=expired"
   );
-  assert.equal(authCallbackFailurePath({ type: "magiclink" }), "/auth/signin?error=auth");
+  assert.equal(
+    authCallbackFailurePath({ type: "magiclink" }),
+    "/auth/magic-link?error=expired"
+  );
   assert.equal(authCallbackFailurePath({ type: "email_change" }), "/auth/signin?error=auth");
   assert.equal(authCallbackFailurePath({ type: "sms" }), "/auth/signin?error=auth");
 });
@@ -239,6 +242,7 @@ test("auth pages, routes, and middleware keep the recovery session on reset-pass
   const forgot = readFileSync("app/auth/forgot-password/page.tsx", "utf8");
   const reset = readFileSync("app/auth/reset-password/page.tsx", "utf8");
   const resend = readFileSync("app/auth/resend-confirmation/page.tsx", "utf8");
+  const magic = readFileSync("app/auth/magic-link/page.tsx", "utf8");
   const callback = readFileSync("app/auth/callback/route.ts", "utf8");
   const forgotApi = readFileSync("app/api/auth/forgot-password/route.ts", "utf8");
   const resetApi = readFileSync("app/api/auth/reset-password/route.ts", "utf8");
@@ -250,17 +254,24 @@ test("auth pages, routes, and middleware keep the recovery session on reset-pass
 
   assert.match(signin, /Forgot password\?/);
   assert.match(signin, /\/auth\/forgot-password/);
-  assert.match(signin, /\/api\/auth\/magic-link/);
-  assert.match(signin, /Resend confirmation/);
+  assert.match(signin, /\/auth\/magic-link/);
+  assert.match(signin, /Resend confirmation email/);
+  assert.doesNotMatch(signin, /\/api\/auth\/magic-link/);
+  assert.doesNotMatch(signin, /Need a new confirmation email/);
+  assert.doesNotMatch(signin, /Email link/);
   assert.match(signup, /acceptedTerms/);
   assert.match(signup, /\/legal#terms/);
   assert.match(signup, /Resend confirmation/);
+  assert.match(signup, /\/auth\/resend-confirmation/);
   assert.match(forgot, /\/api\/auth\/forgot-password/);
   assert.match(forgot, /Turnstile/);
+  assert.match(forgot, /\/auth\/magic-link/);
   assert.match(reset, /\/api\/auth\/reset-password/);
   assert.match(reset, /confirmPassword/);
   assert.match(reset, /PasswordChecklist/);
   assert.match(resend, /\/api\/auth\/resend-confirmation/);
+  assert.match(magic, /\/api\/auth\/magic-link/);
+  assert.match(magic, /Turnstile/);
   assert.match(callback, /completeAuthCallback/);
   assert.match(callback, /authCallbackFailurePath/);
   assert.match(forgotApi, /resetPasswordForEmail/);
@@ -276,6 +287,7 @@ test("auth pages, routes, and middleware keep the recovery session on reset-pass
 
   assert.match(middleware, /\/auth\/forgot-password/);
   assert.match(middleware, /\/auth\/resend-confirmation/);
+  assert.match(middleware, /\/auth\/magic-link/);
   assert.doesNotMatch(middleware, /\/auth\/reset-password/);
   assert.match(
     middleware,
