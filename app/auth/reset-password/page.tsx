@@ -86,12 +86,12 @@ export default function ResetPasswordPage() {
           <Link href="/" className="inline-flex justify-center">
             <GalagoWordmark />
           </Link>
-          <p className="mt-3 text-white/70 text-sm">Choose a new password</p>
+          <p className="mt-3 text-white/70 text-sm">Set your password</p>
         </div>
 
         <div className="glass-panel p-8">
           {sessionState === "loading" && (
-            <p className="text-center text-white/60 text-sm">Checking your reset link…</p>
+            <p className="text-center text-white/60 text-sm">Checking your link…</p>
           )}
 
           {sessionState === "config" && (
@@ -103,8 +103,8 @@ export default function ResetPasswordPage() {
           {sessionState === "missing" && (
             <>
               <p className="text-white/70 text-sm">
-                This reset link is invalid or has expired. Request a new one to
-                choose a password.
+                This link is invalid or has expired. Request a new password
+                reset, or ask for a new invitation if you were invited.
               </p>
               <p className="mt-5 text-center text-sm">
                 <Link

@@ -30,6 +30,8 @@ export default function robots(): MetadataRoute.Robots {
           "/auth/signout",
           "/auth/forgot-password",
           "/auth/reset-password",
+          "/auth/set-password",
+          "/auth/resend-confirmation",
         ],
       },
       ...aiAgents.map((userAgent) => ({
@@ -43,6 +45,8 @@ export default function robots(): MetadataRoute.Robots {
           "/auth/signout",
           "/auth/forgot-password",
           "/auth/reset-password",
+          "/auth/set-password",
+          "/auth/resend-confirmation",
         ],
       })),
     ],

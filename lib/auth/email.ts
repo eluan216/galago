@@ -23,12 +23,18 @@ export const EMAIL_AUTH_TYPES = [
 export type EmailAuthType = (typeof EMAIL_AUTH_TYPES)[number];
 
 export const RESET_PASSWORD_PATH = "/auth/reset-password";
+export const SET_PASSWORD_PATH = "/auth/set-password";
 export const FORGOT_PASSWORD_PATH = "/auth/forgot-password";
+export const RESEND_CONFIRMATION_PATH = "/auth/resend-confirmation";
 export const DEFAULT_AUTH_NEXT_PATH = "/dashboard";
 export { MIN_PASSWORD_LENGTH };
 
 export const FORGOT_PASSWORD_SENT =
   "If an account exists for that email, we sent a reset link.";
+export const RESEND_CONFIRMATION_SENT =
+  "If that email still needs confirmation, we sent a new link.";
+export const MAGIC_LINK_SENT =
+  "If an account exists for that email, we sent a sign-in link.";
 
 export type AuthCallbackClient = {
   auth: {
@@ -95,6 +101,14 @@ export function authCallbackHasProviderError(input: AuthCallbackInput): boolean 
   return Boolean(input.error || input.errorDescription);
 }
 
+function explicitSafeNextPath(next: string | null): string | null {
+  if (typeof next !== "string") return null;
+  const candidate = next.trim();
+  if (!candidate) return null;
+  const safe = safeNextPath(candidate);
+  return safe === candidate ? safe : null;
+}
+
 /**
  * Where to send the user after a successful callback.
  * An explicit safe `next` wins. Recovery and invite otherwise open the
@@ -103,11 +117,35 @@ export function authCallbackHasProviderError(input: AuthCallbackInput): boolean 
 export function authCallbackNextPath(
   input: Pick<AuthCallbackInput, "type" | "next">
 ): string {
-  const explicit = typeof input.next === "string" && input.next.trim() !== "";
-  if (explicit) return safeNextPath(input.next);
+  const explicit = explicitSafeNextPath(input.next);
+  if (explicit) return explicit;
   const type = parseEmailAuthType(input.type);
   if (type) return defaultNextPathForEmailType(type);
   return DEFAULT_AUTH_NEXT_PATH;
+}
+
+/** Where to send the user when a callback cannot finish the session. */
+export function authCallbackFailurePath(
+  input: Pick<AuthCallbackInput, "type">
+): string {
+  const type = parseEmailAuthType(input.type);
+  if (!type) return "/auth/signin?error=auth";
+  switch (type) {
+    case "recovery":
+      return `${FORGOT_PASSWORD_PATH}?error=expired`;
+    case "invite":
+      return "/auth/signin?error=invite";
+    case "signup":
+      return `${RESEND_CONFIRMATION_PATH}?error=expired`;
+    case "magiclink":
+    case "email_change":
+    case "email":
+      return "/auth/signin?error=auth";
+    default: {
+      const unreachable: never = type;
+      throw new Error(`Unknown email auth type: ${String(unreachable)}`);
+    }
+  }
 }
 
 export async function completeAuthCallback(
@@ -136,6 +174,17 @@ export async function completeAuthCallback(
 export function passwordResetRedirectTo(origin: string): string {
   const base = origin.replace(/\/+$/, "");
   return `${base}/auth/callback?next=${encodeURIComponent(RESET_PASSWORD_PATH)}`;
+}
+
+export function signupConfirmationRedirectTo(origin: string): string {
+  const base = origin.replace(/\/+$/, "");
+  return `${base}/auth/callback`;
+}
+
+export function magicLinkRedirectTo(origin: string, nextPath?: string): string {
+  const base = origin.replace(/\/+$/, "");
+  const next = nextPath ? safeNextPath(nextPath) : DEFAULT_AUTH_NEXT_PATH;
+  return `${base}/auth/callback?next=${encodeURIComponent(next)}`;
 }
 
 export function normalizeAuthEmail(value: unknown): string {

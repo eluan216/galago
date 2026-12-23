@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   },
 };
 
-const lastUpdated = "November 20, 2026";
+const lastUpdated = "December 23, 2026";
 
 export default function LegalPage() {
   return (
@@ -136,7 +136,8 @@ export default function LegalPage() {
           <p>
             By creating an account or using Galago, you agree to use the
             platform lawfully and provide accurate information needed to
-            process your requests. These terms describe the current service
+            process your requests. Signup requires accepting these terms and
+            the privacy policy. These terms describe the current service
             flows and are subject to mandatory rights under Nigerian law.
           </p>
 

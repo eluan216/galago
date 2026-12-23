@@ -9,22 +9,37 @@ import { GoogleSignIn } from "@/components/GoogleSignIn";
 import { PasswordChecklist } from "@/components/PasswordChecklist";
 import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
 import { checkPassword, MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
+import { RESEND_CONFIRMATION_SENT } from "@/lib/auth/email";
 
 export default function SignUpPage() {
   const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [botToken, setBotToken] = useState<string | null>(null);
   const [botAttempt, setBotAttempt] = useState(0);
+
+  function requireTerms(): boolean {
+    if (acceptedTerms) return true;
+    setError("Accept the terms and privacy policy to create an account.");
+    return false;
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
+
+    if (!requireTerms()) {
+      setLoading(false);
+      return;
+    }
 
     const strong = checkPassword(password);
     if (!strong.ok) {
@@ -44,7 +59,13 @@ export default function SignUpPage() {
       res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password, fullName, token: botToken }),
+        body: JSON.stringify({
+          email,
+          password,
+          fullName,
+          token: botToken,
+          acceptedTerms,
+        }),
       });
     } catch {
       setError("Could not reach the server. Check your connection and try again.");
@@ -60,7 +81,6 @@ export default function SignUpPage() {
 
     if (!res.ok || !data.ok) {
       setError(data.error || "Could not create the account. Try again.");
-      // The bot token is used once, so show a new widget for the next try.
       setBotToken(null);
       setBotAttempt((n) => n + 1);
       setLoading(false);
@@ -78,6 +98,37 @@ export default function SignUpPage() {
     router.refresh();
   }
 
+  async function handleResend() {
+    setResendLoading(true);
+    setResendMessage(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/auth/resend-confirmation", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, token: botToken }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setError(data.error || "Could not send the confirmation email. Try again.");
+        setBotToken(null);
+        setBotAttempt((n) => n + 1);
+        setResendLoading(false);
+        return;
+      }
+      setResendMessage(RESEND_CONFIRMATION_SENT);
+      setBotToken(null);
+      setBotAttempt((n) => n + 1);
+    } catch {
+      setError("Could not reach the server. Check your connection and try again.");
+    } finally {
+      setResendLoading(false);
+    }
+  }
+
   if (success) {
     return (
       <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
@@ -93,8 +144,34 @@ export default function SignUpPage() {
               activate your Galago wallet.
             </p>
             <p className="text-white/50 text-xs mt-3">
-              Check spam / promotions. Link opens Galago (not localhost).
+              Check spam / promotions. Link opens Galago (not localhost). The
+              link expires after about an hour.
             </p>
+            {error && (
+              <div className="mt-4 p-3 rounded-xl bg-[var(--rel)]/15 border border-[var(--rel)]/40 text-[var(--rel)] text-sm">
+                {error}
+              </div>
+            )}
+            {resendMessage && (
+              <p className="mt-4 text-sm text-[var(--li)]">{resendMessage}</p>
+            )}
+            {turnstileSiteKey && (
+              <div className="mt-4">
+                <Turnstile
+                  key={botAttempt}
+                  siteKey={turnstileSiteKey}
+                  onToken={setBotToken}
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleResend()}
+              disabled={resendLoading}
+              className="btn-galago w-full mt-6"
+            >
+              {resendLoading ? "Sending confirmation…" : "Resend confirmation"}
+            </button>
             <Link
               href="/auth/signin"
               className="inline-block mt-6 text-[var(--li)] font-semibold hover:underline text-sm"
@@ -124,7 +201,45 @@ export default function SignUpPage() {
             </div>
           )}
 
-          <GoogleSignIn mode="signup" nextPath="/dashboard" onError={setError} />
+          <label className="mb-5 flex items-start gap-3 text-left text-sm text-white/80">
+            <input
+              type="checkbox"
+              checked={acceptedTerms}
+              onChange={(e) => {
+                setAcceptedTerms(e.target.checked);
+                if (e.target.checked) setError(null);
+              }}
+              className="mt-1 h-4 w-4 accent-[var(--li)]"
+              required
+            />
+            <span>
+              I agree to Galago&apos;s{" "}
+              <Link
+                href="/legal#terms"
+                className="text-white underline underline-offset-2 hover:text-[var(--li)]"
+              >
+                Terms &amp; conditions
+              </Link>{" "}
+              and{" "}
+              <Link
+                href="/legal#privacy"
+                className="text-white underline underline-offset-2 hover:text-[var(--li)]"
+              >
+                Privacy policy
+              </Link>
+              .
+            </span>
+          </label>
+
+          <GoogleSignIn
+            mode="signup"
+            nextPath="/dashboard"
+            disabled={!acceptedTerms}
+            onDisabled={() => {
+              requireTerms();
+            }}
+            onError={setError}
+          />
 
           <div className="my-6 flex items-center gap-3">
             <div className="flex-1 h-px bg-white/20" />
@@ -192,24 +307,6 @@ export default function SignUpPage() {
               {loading ? "Creating account…" : "Create account"}
             </button>
           </form>
-
-          <p className="mt-5 text-center text-[11px] leading-relaxed text-white/55">
-            By creating an account you agree to Galago's{" "}
-            <Link
-              href="/legal#terms"
-              className="text-white/85 underline underline-offset-2 hover:text-[var(--li)]"
-            >
-              Terms & conditions
-            </Link>{" "}
-            and{" "}
-            <Link
-              href="/legal#privacy"
-              className="text-white/85 underline underline-offset-2 hover:text-[var(--li)]"
-            >
-              Privacy policy
-            </Link>
-            .
-          </p>
 
           <p className="mt-5 text-center text-sm text-white/70">
             Already have an account?{" "}

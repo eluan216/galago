@@ -1,15 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { GalagoMark, GalagoWordmark } from "@/components/logo";
 import { Turnstile, turnstileSiteKey } from "@/components/Turnstile";
 import { FORGOT_PASSWORD_SENT } from "@/lib/auth/email";
 
-export default function ForgotPasswordPage() {
+function ForgotPasswordForm() {
+  const searchParams = useSearchParams();
+  const expired = searchParams.get("error") === "expired";
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    expired
+      ? "That reset link is invalid or has expired. Request a new one."
+      : null
+  );
   const [sent, setSent] = useState(false);
   const [botToken, setBotToken] = useState<string | null>(null);
   const [botAttempt, setBotAttempt] = useState(0);
@@ -57,40 +64,27 @@ export default function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
-        <div className="w-full max-w-md text-center">
-          <div className="glass-panel p-8">
-            <GalagoMark className="w-16 h-16 mx-auto mb-4" />
-            <h1 className="text-xl font-black uppercase tracking-tight mb-2">
-              Check your email
-            </h1>
-            <p className="text-white/70 text-sm">{FORGOT_PASSWORD_SENT}</p>
-            <p className="text-white/50 text-xs mt-3">
-              Check spam / promotions. The link opens Galago so you can choose a
-              new password.
-            </p>
-            <Link
-              href="/auth/signin"
-              className="inline-block mt-6 text-[var(--li)] font-semibold hover:underline text-sm"
-            >
-              Back to sign in
-            </Link>
-          </div>
-        </div>
-      </main>
+      <div className="glass-panel p-8 text-center">
+        <GalagoMark className="w-16 h-16 mx-auto mb-4" />
+        <h1 className="text-xl font-black uppercase tracking-tight mb-2">
+          Check your email
+        </h1>
+        <p className="text-white/70 text-sm">{FORGOT_PASSWORD_SENT}</p>
+        <p className="text-white/50 text-xs mt-3">
+          Check spam / promotions. The link opens Galago so you can choose a
+          new password.
+        </p>
+        <Link
+          href="/auth/signin"
+          className="inline-block mt-6 text-[var(--li)] font-semibold hover:underline text-sm"
+        >
+          Back to sign in
+        </Link>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex justify-center">
-            <GalagoWordmark />
-          </Link>
-          <p className="mt-3 text-white/70 text-sm">Reset your password</p>
-        </div>
-
         <div className="glass-panel p-8">
           {error && (
             <div className="mb-4 p-3 rounded-xl bg-[var(--rel)]/15 border border-[var(--rel)]/40 text-[var(--rel)] text-sm">
@@ -145,6 +139,25 @@ export default function ForgotPasswordPage() {
             </Link>
           </p>
         </div>
+  );
+}
+
+export default function ForgotPasswordPage() {
+  return (
+    <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
+      <div className="w-full max-w-md">
+        <div className="text-center mb-8">
+          <Link href="/" className="inline-flex justify-center">
+            <GalagoWordmark />
+          </Link>
+          <p className="mt-3 text-white/70 text-sm">Reset your password</p>
+        </div>
+
+        <Suspense
+          fallback={<div className="text-center text-white/60">Loading…</div>}
+        >
+          <ForgotPasswordForm />
+        </Suspense>
       </div>
     </main>
   );

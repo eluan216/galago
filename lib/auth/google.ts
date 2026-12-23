@@ -1,3 +1,11 @@
+import { friendlyAuthError } from "@/lib/auth/errors";
+import {
+  GOOGLE_GIS_CONNECT_SRC,
+  GOOGLE_GIS_FRAME_SRC,
+  GOOGLE_GIS_SCRIPT_SRC,
+  GOOGLE_GIS_STYLE_SRC,
+} from "@/lib/auth/google-csp";
+
 /**
  * Google sign-in helpers shared by the auth pages.
  *
@@ -8,10 +16,12 @@
 
 export type GoogleAuthMode = "signin" | "signup";
 
-export const GOOGLE_GIS_SCRIPT_SRC = "https://accounts.google.com/gsi/client";
-export const GOOGLE_GIS_CONNECT_SRC = "https://accounts.google.com/gsi/";
-export const GOOGLE_GIS_FRAME_SRC = "https://accounts.google.com/gsi/";
-export const GOOGLE_GIS_STYLE_SRC = "https://accounts.google.com/gsi/style";
+export {
+  GOOGLE_GIS_CONNECT_SRC,
+  GOOGLE_GIS_FRAME_SRC,
+  GOOGLE_GIS_SCRIPT_SRC,
+  GOOGLE_GIS_STYLE_SRC,
+};
 
 /** Legacy One Tap is a 391px card. Below this width it covers the auth form. */
 export const GOOGLE_ONE_TAP_MIN_WIDTH = 1280;
@@ -104,11 +114,7 @@ export function shouldPromptGoogleOneTap(viewportWidth: number): boolean {
 }
 
 export function publicAuthError(message: string | null | undefined): string {
-  const text = message?.trim() ?? "";
-  if (!text || text.length > 180 || /[\r\n]/.test(text) || text.includes("eyJ")) {
-    return AUTH_ERROR_FALLBACK;
-  }
-  return text;
+  return friendlyAuthError(message, AUTH_ERROR_FALLBACK).message;
 }
 
 export function googleFailureMessage(err: unknown): string {
