@@ -171,7 +171,7 @@ On `/auth/signup`, the Google Identity Services button uses `text: "signup_with"
 
 Password reset starts at `/auth/forgot-password`. The reset email uses `redirectTo` `${origin}/auth/callback?next=/auth/reset-password`. After the callback signs the user in, `/auth/reset-password` stays available even though they now have a session. `/auth/set-password` opens the same page.
 
-If a signup confirmation email is lost or expires, `/auth/resend-confirmation` requests a new link. Sign-in also offers a magic-link option for existing accounts. Public signup stays open, so Galago does not add an in-app invite form; invite emails sent from the Supabase dashboard still land on `/auth/reset-password`.
+If a signup confirmation email is lost or expires, `/auth/resend-confirmation` requests a new link. Existing accounts can request a one-time sign-in email at `/auth/magic-link`. Public signup stays open, so Galago does not add an in-app invite form; invite emails sent from the Supabase dashboard still land on `/auth/reset-password`.
 
 In Supabase, open Authentication → URL Configuration and allow:
 
@@ -365,6 +365,7 @@ npm run build
 | `/auth/reset-password` | Choose a password after a recovery or invite link |
 | `/auth/set-password` | Alias that opens `/auth/reset-password` |
 | `/auth/resend-confirmation` | Request a new signup confirmation email |
+| `/auth/magic-link` | Request a one-time email sign-in link for an existing account |
 | `/dashboard` | User overview |
 | `/dashboard/wallet` | Wallet funding, balance, and ledger |
 | `/dashboard/orders` | Marketplace order history |

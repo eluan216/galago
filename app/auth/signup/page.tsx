@@ -131,9 +131,9 @@ export default function SignUpPage() {
 
   if (success) {
     return (
-      <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
+      <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-[var(--bl)]">
         <div className="w-full max-w-md text-center">
-          <div className="glass-panel p-8">
+          <div className="glass-panel p-6 sm:p-8">
             <GalagoMark className="w-16 h-16 mx-auto mb-4" />
             <h1 className="text-xl font-black uppercase tracking-tight mb-2">
               Check your email
@@ -172,6 +172,15 @@ export default function SignUpPage() {
             >
               {resendLoading ? "Sending confirmation…" : "Resend confirmation"}
             </button>
+            <p className="mt-4 text-sm text-white/60">
+              Need a new link later?{" "}
+              <Link
+                href={`/auth/resend-confirmation?email=${encodeURIComponent(email)}`}
+                className="text-[var(--li)] font-semibold hover:underline"
+              >
+                Resend confirmation
+              </Link>
+            </p>
             <Link
               href="/auth/signin"
               className="inline-block mt-6 text-[var(--li)] font-semibold hover:underline text-sm"
@@ -185,18 +194,18 @@ export default function SignUpPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 bg-[var(--bl)]">
+    <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-[var(--bl)]">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
+        <div className="text-center mb-6 sm:mb-8">
           <Link href="/" className="inline-flex justify-center">
             <GalagoWordmark />
           </Link>
           <p className="mt-3 text-white/70 text-sm">Create your wallet</p>
         </div>
 
-        <div className="glass-panel p-8">
+        <div className="glass-panel p-6 sm:p-8">
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-[var(--rel)]/15 border border-[var(--rel)]/40 text-[var(--rel)] text-sm">
+            <div className="mb-5 p-3 rounded-xl bg-[var(--rel)]/15 border border-[var(--rel)]/40 text-[var(--rel)] text-sm">
               {error}
             </div>
           )}
@@ -249,7 +258,7 @@ export default function SignUpPage() {
             <div className="flex-1 h-px bg-white/20" />
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-sm text-white/70 mb-1.5 font-medium">
                 Full name
@@ -308,7 +317,7 @@ export default function SignUpPage() {
             </button>
           </form>
 
-          <p className="mt-5 text-center text-sm text-white/70">
+          <p className="mt-6 text-center text-sm text-white/70">
             Already have an account?{" "}
             <Link
               href="/auth/signin"
