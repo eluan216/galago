@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
 import { GalagoCard } from "@/components/GalagoCard";
-import { featureTelegramEnabled } from "@/lib/product-flags";
+import { featureTelegramEnabled, featureVerificationsEnabled } from "@/lib/product-flags";
 import { StaggerReveal, StatusDot, CopyButton } from "@/components/MotionPrimitives";
 
 function formatNaira(kobo: number) {
@@ -64,6 +64,7 @@ export default async function DashboardPage() {
     "Galago user";
   const balance = wallet?.balance_kobo ?? 0;
   const telegramLive = featureTelegramEnabled();
+  const verificationsLive = featureVerificationsEnabled();
 
   const services = [
     {
@@ -92,6 +93,15 @@ export default async function DashboardPage() {
       icon: "orders",
       accent: "#e0660b",
       live: true,
+    },
+    {
+      href: "/dashboard/verifications",
+      kicker: "US SMS",
+      title: "US numbers",
+      body: verificationsLive ? "One-time US SMS codes" : "Coming soon",
+      icon: "phone",
+      accent: "#16a34a",
+      live: verificationsLive,
     },
     {
       href: "/dashboard/esim",

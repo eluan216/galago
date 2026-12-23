@@ -15,6 +15,7 @@ import {
 } from "@/components/DashboardNav";
 import { getDashboardLocale } from "@/lib/dashboard-language-server";
 import { translate } from "@/lib/dashboard-language";
+import { featureVerificationsEnabled } from "@/lib/product-flags";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -97,6 +98,9 @@ export default async function DashboardLayout({
                 ["/dashboard/wallet", "Wallet"],
                 ["/dashboard/bills", "Bills"],
                 ["/dashboard/orders", "Orders"],
+                ...(featureVerificationsEnabled()
+                  ? ([["/dashboard/verifications", "Numbers"]] as const)
+                  : []),
               ].map(([href, label]) => ({ href, label: translate(locale, label) }))}
             />
 

@@ -9,7 +9,7 @@ import {
   translate,
 } from "@/lib/dashboard-language";
 import { useDashboardLanguage } from "@/components/DashboardLanguageProvider";
-import { featureTelegramEnabled } from "@/lib/product-flags";
+import { featureTelegramEnabled, featureVerificationsEnabled } from "@/lib/product-flags";
 
 const menuLinks: Array<[string, string]> = [
   ["/dashboard", "Overview"],
@@ -19,6 +19,10 @@ const menuLinks: Array<[string, string]> = [
   ["/dashboard/orders", "Orders"],
   ["/dashboard/account", "Account"],
 ];
+
+if (featureVerificationsEnabled()) {
+  menuLinks.push(["/dashboard/verifications", "US Numbers"]);
+}
 
 if (featureTelegramEnabled()) {
   menuLinks.push(["/dashboard/telegram", "Telegram"]);
