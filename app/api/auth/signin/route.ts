@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { guardAuthAttempt } from "@/lib/auth-guard";
+import { friendlyAuthError } from "@/lib/auth/errors";
 import { apiError, logServerError } from "@/lib/security/http";
 import { createRouteClient } from "@/lib/supabase/route";
 
@@ -41,7 +42,9 @@ export async function POST(req: NextRequest) {
         error.name === "AuthWeakPasswordError" ||
         /weak.?password/i.test(error.message);
       if (weak && data.session) return res;
-      return apiError(400, error.message);
+      logServerError("auth/signin", error);
+      const friendly = friendlyAuthError(error, "Could not sign in. Try again.");
+      return apiError(400, friendly.message, friendly.code ? { code: friendly.code } : undefined);
     }
     return res;
   } catch (err) {

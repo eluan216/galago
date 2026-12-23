@@ -21,6 +21,7 @@ import {
   CRYPTO_PAY_OPTIONS,
   MIN_USD_DEPOSIT,
 } from "@/lib/crypto/currencies";
+import { walletCallbackErrorMessage } from "@/lib/funding/errors";
 
 function formatNaira(kobo: number) {
   return new Intl.NumberFormat("en-NG", {
@@ -101,8 +102,9 @@ function WalletContent() {
     if (searchParams.get("deposit") === "cancelled") {
       setError("Deposit cancelled.");
     }
-    if (searchParams.get("error")) {
-      setError("Payment could not be completed. Try again.");
+    const callbackError = walletCallbackErrorMessage(searchParams.get("error"));
+    if (callbackError) {
+      setError(callbackError);
     }
     loadData();
     loadCurrencyRates();
@@ -186,11 +188,23 @@ function WalletContent() {
         }),
       });
 
-      const data = await res.json();
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        detail?: string;
+        pay_url?: string;
+      };
 
       if (!res.ok) {
-        const detail = data.detail ? ` — ${data.detail}` : "";
-        setError((data.error || "Failed to create invoice") + detail);
+        if (res.status === 401) {
+          setError("Sign in again to fund your wallet.");
+        } else {
+          const detail = data.detail ? ` ${data.detail}` : "";
+          setError(
+            (data.error ||
+              "Could not create the crypto invoice. No payment was taken. Try again.") +
+              detail
+          );
+        }
         setLoading(false);
         return;
       }
@@ -227,10 +241,20 @@ function WalletContent() {
         body: JSON.stringify({ amount_ngn: ngn }),
       });
 
-      const data = await res.json();
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        authorization_url?: string;
+      };
 
       if (!res.ok) {
-        setError(data.error || "Failed to start payment");
+        if (res.status === 401) {
+          setError("Sign in again to fund your wallet.");
+        } else {
+          setError(
+            data.error ||
+              "Could not start the Paystack payment. No charge was made. Try again."
+          );
+        }
         setFiatLoading(false);
         return;
       }

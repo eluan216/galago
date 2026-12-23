@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { friendlyAuthError } from "@/lib/auth/errors";
 import { validateNewPassword } from "@/lib/auth/email";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimitDurable } from "@/lib/security/rate-limit";
@@ -43,7 +44,14 @@ export async function POST(req: NextRequest) {
     const { error } = await supabase.auth.updateUser({
       password: checked.password,
     });
-    if (error) return apiError(400, error.message);
+    if (error) {
+      logServerError("auth/reset-password", error);
+      return apiError(
+        400,
+        friendlyAuthError(error, "Could not update the password. Try again.")
+          .message
+      );
+    }
     return res;
   } catch (err) {
     logServerError("auth/reset-password", err);

@@ -96,15 +96,23 @@ function GoogleOAuthButton({
   mode,
   nextPath,
   onError,
+  disabled = false,
+  onDisabled,
 }: {
   mode: GoogleAuthMode;
   nextPath: string;
   onError: (message: string | null) => void;
+  disabled?: boolean;
+  onDisabled?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
 
   async function handleClick() {
     if (busy) return;
+    if (disabled) {
+      onDisabled?.();
+      return;
+    }
     setBusy(true);
     onError(null);
     try {
@@ -132,7 +140,7 @@ function GoogleOAuthButton({
         void handleClick();
       }}
       label={busy ? googlePendingLabel(mode) : googleButtonLabel(mode)}
-      disabled={busy}
+      disabled={busy || disabled}
     />
   );
 }
@@ -142,22 +150,30 @@ function GoogleIdentityButton({
   mode,
   nextPath,
   onError,
+  disabled = false,
+  onDisabled,
 }: {
   clientId: string;
   mode: GoogleAuthMode;
   nextPath: string;
   onError: (message: string | null) => void;
+  disabled?: boolean;
+  onDisabled?: () => void;
 }) {
   const router = useRouter();
   const hostRef = useRef<HTMLDivElement>(null);
   const nextPathRef = useRef(nextPath);
   const onErrorRef = useRef(onError);
+  const disabledRef = useRef(disabled);
+  const onDisabledRef = useRef(onDisabled);
   const rawNonce = useRef<string | null>(null);
   const pending = useRef(false);
   const [phase, setPhase] = useState<Phase>("loading");
 
   nextPathRef.current = nextPath;
   onErrorRef.current = onError;
+  disabledRef.current = disabled;
+  onDisabledRef.current = onDisabled;
 
   useEffect(() => {
     let cancelled = false;
@@ -180,7 +196,13 @@ function GoogleIdentityButton({
         text: googleButtonText(mode),
         logo_alignment: "left",
         width,
-        click_listener: () => onErrorRef.current(null),
+        click_listener: () => {
+          if (disabledRef.current) {
+            onDisabledRef.current?.();
+            return;
+          }
+          onErrorRef.current(null);
+        },
       });
     }
 
@@ -203,13 +225,21 @@ function GoogleIdentityButton({
       });
       paintedWidth = -1;
       paint(gis);
-      if (promptOneTap && shouldPromptGoogleOneTap(window.innerWidth)) {
+      if (
+        promptOneTap &&
+        !disabledRef.current &&
+        shouldPromptGoogleOneTap(window.innerWidth)
+      ) {
         gis.prompt();
       }
     }
 
     async function complete(response: GoogleCredentialResponse) {
       if (cancelled || pending.current) return;
+      if (disabledRef.current) {
+        onDisabledRef.current?.();
+        return;
+      }
       const token = response.credential;
       const nonce = rawNonce.current;
       const gis = gisHolder.current;
@@ -281,13 +311,27 @@ function GoogleIdentityButton({
 
   if (phase === "fallback") {
     return (
-      <GoogleOAuthButton mode={mode} nextPath={nextPath} onError={onError} />
+      <GoogleOAuthButton
+        mode={mode}
+        nextPath={nextPath}
+        onError={onError}
+        disabled={disabled}
+        onDisabled={onDisabled}
+      />
     );
   }
 
   return (
     <div aria-busy={phase === "signing-in"}>
       <div className="relative min-h-12 w-full">
+        {disabled && (
+          <button
+            type="button"
+            className="absolute inset-0 z-10 cursor-pointer bg-transparent"
+            aria-label="Accept the terms to continue with Google"
+            onClick={() => onDisabled?.()}
+          />
+        )}
         <div
           ref={hostRef}
           className={`flex w-full justify-center ${
@@ -315,15 +359,25 @@ export function GoogleSignIn({
   mode,
   nextPath,
   onError,
+  disabled = false,
+  onDisabled,
 }: {
   mode: GoogleAuthMode;
   nextPath: string;
   onError: (message: string | null) => void;
+  disabled?: boolean;
+  onDisabled?: () => void;
 }) {
   const clientId = googleIdentityClientId();
   if (!clientId) {
     return (
-      <GoogleOAuthButton mode={mode} nextPath={nextPath} onError={onError} />
+      <GoogleOAuthButton
+        mode={mode}
+        nextPath={nextPath}
+        onError={onError}
+        disabled={disabled}
+        onDisabled={onDisabled}
+      />
     );
   }
   return (
@@ -332,6 +386,8 @@ export function GoogleSignIn({
       mode={mode}
       nextPath={nextPath}
       onError={onError}
+      disabled={disabled}
+      onDisabled={onDisabled}
     />
   );
 }

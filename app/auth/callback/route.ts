@@ -1,4 +1,5 @@
 import {
+  authCallbackFailurePath,
   authCallbackHasProviderError,
   authCallbackNextPath,
   completeAuthCallback,
@@ -13,9 +14,10 @@ export async function GET(request: Request) {
   const input = readAuthCallbackInput(searchParams);
   const origin = requestOrigin(request);
   const nextPath = authCallbackNextPath(input);
+  const failurePath = authCallbackFailurePath(input);
 
   if (authCallbackHasProviderError(input)) {
-    return NextResponse.redirect(`${origin}/auth/signin?error=auth`);
+    return NextResponse.redirect(`${origin}${failurePath}`);
   }
 
   // Successful link-based sign-ins (Google OAuth, magic link, email confirm)
@@ -28,10 +30,10 @@ export async function GET(request: Request) {
     const supabase = createRouteClient(request as NextRequest, res);
     const ok = await completeAuthCallback(supabase, input);
     if (!ok) {
-      return NextResponse.redirect(`${origin}/auth/signin?error=auth`);
+      return NextResponse.redirect(`${origin}${failurePath}`);
     }
     return res;
   } catch {
-    return NextResponse.redirect(`${origin}/auth/signin?error=auth`);
+    return NextResponse.redirect(`${origin}${failurePath}`);
   }
 }

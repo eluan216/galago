@@ -11,6 +11,13 @@ import { findPayOption, MIN_USD_DEPOSIT } from "@/lib/crypto/currencies";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 import { isNowPaymentsConfigured } from "@/lib/ops/vendor-status";
+import {
+  CRYPTO_RECORD_FAILED,
+  CRYPTO_SETUP_INCOMPLETE,
+  CRYPTO_START_FAILED,
+  CRYPTO_UNAVAILABLE,
+  isMissingServiceRoleError,
+} from "@/lib/funding/errors";
 
 function ngnRate(): number {
   const r = Number(
@@ -22,13 +29,10 @@ function ngnRate(): number {
 export async function POST(req: NextRequest) {
   try {
     if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return apiError(503, "Wallet funding is temporarily unavailable.");
+      return apiError(503, CRYPTO_SETUP_INCOMPLETE);
     }
     if (!isNowPaymentsConfigured()) {
-      return apiError(
-        503,
-        "Crypto deposits are unavailable until NOWPayments is configured. No invoice was created."
-      );
+      return apiError(503, CRYPTO_UNAVAILABLE);
     }
 
     const supabase = await createClient();
@@ -36,7 +40,7 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) return apiError(401, "Unauthorized");
+    if (!user) return apiError(401, "Sign in to fund your wallet.");
 
     const rl = rateLimit(`crypto_inv:${clientKey(req, user.id)}`, 10, 60_000);
     if (!rl.ok) {
@@ -45,7 +49,18 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const body = await req.json();
+    let body: {
+      amount_usd?: unknown;
+      amount_usdt?: unknown;
+      amount_ngn?: unknown;
+      pay_currency?: unknown;
+      network?: unknown;
+    };
+    try {
+      body = (await req.json()) as typeof body;
+    } catch {
+      return apiError(400, "Enter a valid deposit amount.");
+    }
 
     let amountUsd = Number(body.amount_usd);
     if (!amountUsd && body.amount_usdt) amountUsd = Number(body.amount_usdt);
@@ -102,7 +117,7 @@ export async function POST(req: NextRequest) {
 
     if (insertError || !deposit) {
       logServerError("crypto_deposit_insert", insertError);
-      return apiError(500, "Failed to create deposit record");
+      return apiError(503, CRYPTO_RECORD_FAILED);
     }
 
     try {
@@ -147,10 +162,13 @@ export async function POST(req: NextRequest) {
         .from("crypto_deposits")
         .update({ status: "failed" })
         .eq("id", deposit.id);
-      return apiError(502, "Failed to create invoice");
+      return apiError(502, CRYPTO_START_FAILED);
     }
   } catch (err) {
     logServerError("crypto_create_invoice", err);
-    return apiError(500, "Internal server error");
+    if (isMissingServiceRoleError(err)) {
+      return apiError(503, CRYPTO_SETUP_INCOMPLETE);
+    }
+    return apiError(500, CRYPTO_START_FAILED);
   }
 }

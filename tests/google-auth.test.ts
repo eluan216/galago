@@ -109,7 +109,14 @@ test("One Tap is skipped when it would cover the form", () => {
 });
 
 test("auth errors shown to the user stay short and drop tokens", () => {
-  assert.equal(publicAuthError("Nonce mismatch"), "Nonce mismatch");
+  assert.equal(
+    publicAuthError("Nonce mismatch"),
+    "Google sign-in failed. Try again."
+  );
+  assert.equal(
+    publicAuthError("Invalid login credentials"),
+    "Email or password is incorrect."
+  );
   assert.equal(publicAuthError("  "), "Google sign-in failed. Try again.");
   assert.equal(publicAuthError(null), "Google sign-in failed. Try again.");
   assert.equal(

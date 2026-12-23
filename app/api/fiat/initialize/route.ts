@@ -11,6 +11,13 @@ import { randomUUID } from "crypto";
 import { apiError, logServerError } from "@/lib/security/http";
 import { clientKey, rateLimit } from "@/lib/security/rate-limit";
 import { isPaystackConfigured } from "@/lib/ops/vendor-status";
+import {
+  FIAT_RECORD_FAILED,
+  FIAT_SETUP_INCOMPLETE,
+  FIAT_START_FAILED,
+  FIAT_UNAVAILABLE,
+  isMissingServiceRoleError,
+} from "@/lib/funding/errors";
 
 function parseDepositNgn(value: unknown): number | null {
   const amount =
@@ -32,7 +39,7 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) return apiError(401, "Unauthorized");
+    if (!user) return apiError(401, "Sign in to fund your wallet.");
 
     const rl = rateLimit(`fiat_init:${clientKey(req, user.id)}`, 10, 60_000);
     if (!rl.ok) {
@@ -42,16 +49,21 @@ export async function POST(req: NextRequest) {
     }
 
     if (!isPaystackConfigured()) {
-      return apiError(
-        503,
-        "Naira deposits are unavailable until Paystack is configured. No payment was started."
-      );
+      return apiError(503, FIAT_UNAVAILABLE);
+    }
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      return apiError(503, FIAT_SETUP_INCOMPLETE);
     }
     if (!user.email) {
       return apiError(400, "Add an email address to your account before funding.");
     }
 
-    const body = await req.json();
+    let body: { amount_ngn?: unknown };
+    try {
+      body = (await req.json()) as typeof body;
+    } catch {
+      return apiError(400, "Enter a whole naira amount between ₦100 and ₦5,000,000");
+    }
     const amountNgn = parseDepositNgn(body.amount_ngn);
     if (amountNgn == null) {
       return apiError(400, "Enter a whole naira amount between ₦100 and ₦5,000,000");
@@ -75,7 +87,7 @@ export async function POST(req: NextRequest) {
       .single();
     if (depErr || !deposit) {
       logServerError("fiat_initialize_insert", depErr);
-      return apiError(500, "Failed to initialize payment");
+      return apiError(503, FIAT_RECORD_FAILED);
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://galagong.com";
@@ -107,10 +119,13 @@ export async function POST(req: NextRequest) {
         })
         .eq("id", deposit.id)
         .eq("status", "pending");
-      return apiError(502, "Could not start the Paystack payment. Try again.");
+      return apiError(502, FIAT_START_FAILED);
     }
   } catch (err) {
     logServerError("fiat_initialize", err);
-    return apiError(500, "Failed to initialize payment");
+    if (isMissingServiceRoleError(err)) {
+      return apiError(503, FIAT_SETUP_INCOMPLETE);
+    }
+    return apiError(500, FIAT_START_FAILED);
   }
 }

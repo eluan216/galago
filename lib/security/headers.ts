@@ -3,7 +3,7 @@ import {
   GOOGLE_GIS_FRAME_SRC,
   GOOGLE_GIS_SCRIPT_SRC,
   GOOGLE_GIS_STYLE_SRC,
-} from "../auth/google";
+} from "../auth/google-csp";
 
 /**
  * Telegram's in-app browser and Telegram Web frame the real site.

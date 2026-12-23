@@ -5,6 +5,7 @@ import {
   EMAIL_AUTH_TYPES,
   FORGOT_PASSWORD_SENT,
   RESET_PASSWORD_PATH,
+  authCallbackFailurePath,
   authCallbackHasProviderError,
   authCallbackNextPath,
   completeAuthCallback,
@@ -93,7 +94,11 @@ test("callback next path honors a safe next and type defaults", () => {
   );
   assert.equal(
     authCallbackNextPath({ type: "recovery", next: "//evil.example" }),
-    "/dashboard"
+    RESET_PASSWORD_PATH
+  );
+  assert.equal(
+    authCallbackNextPath({ type: "invite", next: "https://evil.example" }),
+    RESET_PASSWORD_PATH
   );
   assert.equal(defaultNextPathForEmailType("email"), "/dashboard");
   assert.equal(defaultNextPathForEmailType("invite"), RESET_PASSWORD_PATH);
@@ -210,30 +215,67 @@ test("public app URL prefers NEXT_PUBLIC_APP_URL for reset emails", () => {
   }
 });
 
+test("callback failure paths send recovery, invite, and signup to the right page", () => {
+  assert.equal(
+    authCallbackFailurePath({ type: "recovery" }),
+    "/auth/forgot-password?error=expired"
+  );
+  assert.equal(
+    authCallbackFailurePath({ type: "invite" }),
+    "/auth/signin?error=invite"
+  );
+  assert.equal(
+    authCallbackFailurePath({ type: "signup" }),
+    "/auth/resend-confirmation?error=expired"
+  );
+  assert.equal(authCallbackFailurePath({ type: "magiclink" }), "/auth/signin?error=auth");
+  assert.equal(authCallbackFailurePath({ type: "email_change" }), "/auth/signin?error=auth");
+  assert.equal(authCallbackFailurePath({ type: "sms" }), "/auth/signin?error=auth");
+});
+
 test("auth pages, routes, and middleware keep the recovery session on reset-password", () => {
   const signin = readFileSync("app/auth/signin/page.tsx", "utf8");
+  const signup = readFileSync("app/auth/signup/page.tsx", "utf8");
   const forgot = readFileSync("app/auth/forgot-password/page.tsx", "utf8");
   const reset = readFileSync("app/auth/reset-password/page.tsx", "utf8");
+  const resend = readFileSync("app/auth/resend-confirmation/page.tsx", "utf8");
   const callback = readFileSync("app/auth/callback/route.ts", "utf8");
   const forgotApi = readFileSync("app/api/auth/forgot-password/route.ts", "utf8");
   const resetApi = readFileSync("app/api/auth/reset-password/route.ts", "utf8");
+  const signupApi = readFileSync("app/api/auth/signup/route.ts", "utf8");
+  const resendApi = readFileSync("app/api/auth/resend-confirmation/route.ts", "utf8");
+  const magicApi = readFileSync("app/api/auth/magic-link/route.ts", "utf8");
   const middleware = readFileSync("middleware.ts", "utf8");
   const readme = readFileSync("README.md", "utf8");
 
   assert.match(signin, /Forgot password\?/);
   assert.match(signin, /\/auth\/forgot-password/);
+  assert.match(signin, /\/api\/auth\/magic-link/);
+  assert.match(signin, /Resend confirmation/);
+  assert.match(signup, /acceptedTerms/);
+  assert.match(signup, /\/legal#terms/);
+  assert.match(signup, /Resend confirmation/);
   assert.match(forgot, /\/api\/auth\/forgot-password/);
   assert.match(forgot, /Turnstile/);
   assert.match(reset, /\/api\/auth\/reset-password/);
   assert.match(reset, /confirmPassword/);
+  assert.match(reset, /PasswordChecklist/);
+  assert.match(resend, /\/api\/auth\/resend-confirmation/);
   assert.match(callback, /completeAuthCallback/);
+  assert.match(callback, /authCallbackFailurePath/);
   assert.match(forgotApi, /resetPasswordForEmail/);
   assert.match(forgotApi, /passwordResetRedirectTo/);
   assert.match(forgotApi, /guardAuthAttempt/);
   assert.match(resetApi, /updateUser/);
   assert.match(resetApi, /getUser/);
+  assert.match(signupApi, /acceptedTerms/);
+  assert.match(resendApi, /auth\.resend/);
+  assert.match(resendApi, /type: "signup"/);
+  assert.match(magicApi, /signInWithOtp/);
+  assert.match(magicApi, /shouldCreateUser: false/);
 
   assert.match(middleware, /\/auth\/forgot-password/);
+  assert.match(middleware, /\/auth\/resend-confirmation/);
   assert.doesNotMatch(middleware, /\/auth\/reset-password/);
   assert.match(
     middleware,

@@ -10,7 +10,7 @@ availability and delivery times can vary.
 
 ## What is available
 
-- Supabase email and Google authentication, including password reset.
+- Supabase email and Google authentication, including password reset, confirmation resend, and magic-link sign-in.
 - A naira wallet and transaction ledger.
 - Wallet funding through Paystack and NOWPayments, when configured.
 - VTpass airtime, data, electricity, TV, and education purchases.
@@ -169,9 +169,16 @@ On `/auth/signup`, the Google Identity Services button uses `text: "signup_with"
 
 `/auth/callback` accepts a PKCE `code` (Google OAuth and other redirects) and email `token_hash` + `type` links. It verifies email links with `supabase.auth.verifyOtp({ token_hash, type })` for `signup`, `recovery`, `magiclink`, `invite`, `email_change`, and `email`. A same-site `next` path is honored when present. Recovery and invite links with no `next` open `/auth/reset-password` so the signed-in user can choose a password. Other types open `/dashboard`.
 
-Password reset starts at `/auth/forgot-password`. The reset email uses `redirectTo` `${origin}/auth/callback?next=/auth/reset-password`. After the callback signs the user in, `/auth/reset-password` stays available even though they now have a session.
+Password reset starts at `/auth/forgot-password`. The reset email uses `redirectTo` `${origin}/auth/callback?next=/auth/reset-password`. After the callback signs the user in, `/auth/reset-password` stays available even though they now have a session. `/auth/set-password` opens the same page.
 
-In Supabase, open Authentication → Email Templates and set each message's link to the matching URL. Replace `https://galagong.com` with the deployed origin (`NEXT_PUBLIC_APP_URL`). Keep `{{ .TokenHash }}` exactly as shown.
+If a signup confirmation email is lost or expires, `/auth/resend-confirmation` requests a new link. Sign-in also offers a magic-link option for existing accounts. Public signup stays open, so Galago does not add an in-app invite form; invite emails sent from the Supabase dashboard still land on `/auth/reset-password`.
+
+In Supabase, open Authentication → URL Configuration and allow:
+
+- Site URL: `https://galagong.com`
+- Redirect URLs: `https://galagong.com/auth/callback`, `https://galagong.com/auth/callback?*`, and the matching localhost URLs for local development.
+
+Then open Authentication → Email Templates and set each message's link to the matching URL. Replace `https://galagong.com` with the deployed origin (`NEXT_PUBLIC_APP_URL`). Keep `{{ .TokenHash }}` exactly as shown.
 
 **Confirm signup**
 
@@ -352,10 +359,12 @@ npm run build
 | Route | Purpose |
 | --- | --- |
 | `/` | Public landing page |
-| `/legal` | Draft privacy, terms, refund, and contact information |
-| `/auth/signin`, `/auth/signup` | Account access |
+| `/legal` | Privacy, terms, refund, and contact information |
+| `/auth/signin`, `/auth/signup` | Account access. Signup requires accepting the terms and privacy policy |
 | `/auth/forgot-password` | Request a password reset email |
-| `/auth/reset-password` | Choose a new password after a recovery or invite link |
+| `/auth/reset-password` | Choose a password after a recovery or invite link |
+| `/auth/set-password` | Alias that opens `/auth/reset-password` |
+| `/auth/resend-confirmation` | Request a new signup confirmation email |
 | `/dashboard` | User overview |
 | `/dashboard/wallet` | Wallet funding, balance, and ledger |
 | `/dashboard/orders` | Marketplace order history |
@@ -373,7 +382,9 @@ server-side operations.
 
 ## Legal and operational notes
 
-The `/legal` page is a working draft based on the current application, not
-legal advice. Review it under Nigerian law and keep its retention, contact, and
-refund details aligned with actual business practices before treating it as
-final.
+The `/legal` page is Galago's published privacy policy, terms and conditions,
+and refund information for the current application. It is not a substitute for
+legal advice. Keep its retention, contact, and refund details aligned with
+actual business practices, and review it under Nigerian law when those
+practices change. Signup requires the user to accept the terms and privacy
+policy.
