@@ -8,6 +8,9 @@
 html[data-holiday-theme="christmas"] .galago-santa-hat {
   display: inline;
 }
+html[data-holiday-theme="christmas"] .hero-naira-sticker {
+  top: -22px;
+}
 
 .holiday-lights,
 .holiday-snow {

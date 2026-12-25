@@ -73,22 +73,22 @@ export function GalagoMark({
         <g className="galago-santa-hat" aria-hidden="true">
           {/* High-contrast moon hat, lime brim and pom — readable on blue. */}
           <path
-            d="M66 56c10-30 34-46 58-42 6 12 14 26 18 40-20-10-52-10-76 2z"
+            d="M68 56c8-28 26-44 46-46 10 8 20 24 24 42-18-8-48-8-70 4z"
             fill="#f4f7ff"
             stroke="#0f0b3b"
             strokeWidth="4"
             strokeLinejoin="round"
           />
           <path
-            d="M60 58c18-10 56-12 82 2 2 7-3 12-10 12H70c-8 0-12-6-10-14z"
+            d="M60 58c18-10 54-12 80 2 2 7-3 12-10 12H70c-8 0-12-6-10-14z"
             fill="#c8f51b"
             stroke="#0f0b3b"
             strokeWidth="3.5"
             strokeLinejoin="round"
           />
           <circle
-            cx="140"
-            cy="16"
+            cx="116"
+            cy="12"
             r="10"
             fill="#c8f51b"
             stroke="#0f0b3b"
