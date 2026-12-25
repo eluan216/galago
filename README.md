@@ -91,10 +91,10 @@ never commit `.env.local`, provider credentials, or service-role keys.
 Set production secrets in your hosting provider's environment-variable
 settings, not in source files or `NEXT_PUBLIC_*` variables.
 
-The Christmas display adds a light snowfall overlay, header lights, a Santa
-hat on the Galago mark, and a dismissible greeting on the landing page and
-dashboard. Snow and lights ignore pointer events, and snowfall stays off when
-the visitor prefers reduced motion. After the holidays, leave
+The Christmas display adds a sparse snowfall field behind page content, a
+Santa hat on the Galago mark, and a dismissible greeting on the landing page
+and dashboard. Snow ignores pointer events and stays off when the visitor
+prefers reduced motion. After the holidays, leave
 `NEXT_PUBLIC_HOLIDAY_THEME` unset so the date window turns it off, or set
 `NEXT_PUBLIC_HOLIDAY_THEME=off` and redeploy.
 

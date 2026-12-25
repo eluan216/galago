@@ -31,13 +31,8 @@ export function HolidayBanner({
       }`}
     >
       <div className="holiday-banner" role="status">
-        <span className="holiday-banner__mark" aria-hidden="true" />
         <p className="holiday-banner__copy">
-          Merry Christmas from <span>Galago</span>
-          <span className="hidden sm:inline">
-            {" "}
-            — wallets stay open through the holidays.
-          </span>
+          Merry Christmas from Galago. Wallets and orders stay open all holiday.
         </p>
         <button
           type="button"

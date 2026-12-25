@@ -82,12 +82,15 @@ test("holiday overlays ignore pointer events and honor reduced motion", () => {
 
   assert.match(css, /pointer-events:\s*none/);
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
+  assert.match(css, /z-index:\s*0/);
+  assert.doesNotMatch(css, /holiday-lights/);
   assert.match(
     css,
     /html\[data-holiday-theme="christmas"\] \.holiday-snow,\s*\n\s*\.holiday-snow \{\s*\n\s*display:\s*none;/
   );
   assert.match(chrome, /className="holiday-snow"/);
   assert.match(chrome, /aria-hidden="true"/);
+  assert.doesNotMatch(chrome, /holiday-lights/);
 
   const boot = holidayThemeBootScript("off");
   assert.match(boot, /data-holiday-theme/);

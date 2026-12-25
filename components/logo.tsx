@@ -71,29 +71,30 @@ export function GalagoMark({
       <circle cx="140" cy="94" r="4" fill="#fff" />
       {festive ? (
         <g className="galago-santa-hat" aria-hidden="true">
-          {/* High-contrast moon hat, lime brim and pom — readable on blue. */}
           <path
-            d="M68 56c8-28 26-44 46-46 10 8 20 24 24 42-18-8-48-8-70 4z"
-            fill="#f4f7ff"
+            d="M72 54c3-26 20-44 46-48 20 8 36 24 44 40 3 8-2 14-11 13-9-13-24-22-42-20-14 2-26 8-37 15z"
+            fill="#DC2626"
             stroke="#0f0b3b"
             strokeWidth="4"
             strokeLinejoin="round"
+            strokeLinecap="round"
           />
           <path
-            d="M60 58c18-10 54-12 80 2 2 7-3 12-10 12H70c-8 0-12-6-10-14z"
-            fill="#c8f51b"
+            d="M56 56c12-11 30-16 48-16 20 0 38 7 48 18-6 11-22 16-48 16-26 0-44-7-48-18z"
+            fill="#ffffff"
             stroke="#0f0b3b"
             strokeWidth="3.5"
             strokeLinejoin="round"
           />
           <circle
-            cx="116"
-            cy="12"
-            r="10"
-            fill="#c8f51b"
+            cx="158"
+            cy="50"
+            r="12"
+            fill="#ffffff"
             stroke="#0f0b3b"
-            strokeWidth="3"
+            strokeWidth="3.5"
           />
+          <circle cx="154" cy="46" r="3" fill="#f4f7ff" />
         </g>
       ) : null}
     </svg>
