@@ -1,0 +1,192 @@
+/* ── Christmas seasonal displays ───────────────────────────────────────
+   Gated by html[data-holiday-theme="christmas"]. GPU-friendly transform /
+   opacity only. Snow and lights never capture pointer events. */
+
+.galago-santa-hat {
+  display: none;
+}
+html[data-holiday-theme="christmas"] .galago-santa-hat {
+  display: inline;
+}
+
+.holiday-lights,
+.holiday-snow {
+  display: none;
+  pointer-events: none;
+}
+html[data-holiday-theme="christmas"] .holiday-lights,
+html[data-holiday-theme="christmas"] .holiday-snow {
+  display: block;
+}
+
+.holiday-lights {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 45;
+  height: 14px;
+  overflow: hidden;
+}
+.holiday-lights__wire {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(200, 245, 27, 0.35) 8%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(200, 245, 27, 0.35) 92%,
+    transparent 100%
+  );
+}
+.holiday-lights__bulb {
+  position: absolute;
+  top: 4px;
+  width: 7px;
+  height: 9px;
+  border-radius: 40% 40% 50% 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 0 8px currentColor;
+  animation: holiday-twinkle 2.8s ease-in-out infinite;
+}
+.holiday-lights__bulb--lime {
+  color: #c8f51b;
+  background: #c8f51b;
+}
+.holiday-lights__bulb--moon {
+  color: #f4f7ff;
+  background: #f4f7ff;
+}
+.holiday-lights__bulb--blue {
+  color: #8ea0ff;
+  background: #8ea0ff;
+}
+
+.holiday-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+}
+.holiday-snow__flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 0 6px rgba(200, 245, 27, 0.18);
+  animation-name: holiday-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.holiday-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 8px 12px 8px 14px;
+  border-radius: 999px;
+  background: rgba(15, 11, 59, 0.55);
+  border: 1px solid rgba(200, 245, 27, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.holiday-banner__mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--li);
+  box-shadow: 0 0 10px rgba(200, 245, 27, 0.7);
+}
+.holiday-banner__copy {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.holiday-banner__copy span {
+  color: var(--li);
+}
+.holiday-banner__dismiss {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+}
+.holiday-banner__dismiss:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.holiday-banner__dismiss:focus-visible {
+  outline: 2px solid var(--li);
+  outline-offset: 2px;
+}
+
+.holiday-banner-slot {
+  position: relative;
+  z-index: 21;
+  padding: 0 16px 10px;
+}
+.holiday-banner-slot--dash {
+  padding: 0 16px 8px;
+}
+
+@keyframes holiday-fall {
+  from {
+    transform: translate3d(0, -8vh, 0);
+  }
+  to {
+    transform: translate3d(var(--holiday-drift, 12px), 112vh, 0);
+  }
+}
+@keyframes holiday-twinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: translateX(-50%) scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+}
+
+@media (max-width: 639px) {
+  .holiday-banner {
+    border-radius: 18px;
+    padding: 8px 10px 8px 12px;
+  }
+  .holiday-banner__copy {
+    font-size: 12.5px;
+  }
+  .holiday-snow__flake:nth-child(n + 13) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-holiday-theme="christmas"] .holiday-snow,
+  .holiday-snow {
+    display: none;
+  }
+  .holiday-lights__bulb {
+    animation: none;
+    opacity: 0.9;
+  }
+}

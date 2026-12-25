@@ -2,6 +2,7 @@ import Link from "next/link";
 import { GalagoMark, GalagoWordmark } from "@/components/logo";
 import { HoldDemo } from "@/components/HoldDemo";
 import { GalagoChat } from "@/components/GalagoChat";
+import { HolidayBanner } from "@/components/HolidayBanner";
 import { SignupQRCode } from "@/components/SignupQRCode";
 import { faqs } from "@/components/seo-content";
 
@@ -79,6 +80,8 @@ export default function HomePage() {
           </div>
         </div>
       </nav>
+
+      <HolidayBanner />
 
       {/* Hero */}
       <header className="relative pt-8 pb-0 overflow-hidden">

@@ -62,6 +62,7 @@ never commit `.env.local`, provider credentials, or service-role keys.
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public Supabase key used by the app |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only privileged database operations |
 | `NEXT_PUBLIC_APP_URL` | Public app URL used for provider callbacks |
+| `NEXT_PUBLIC_HOLIDAY_THEME` | Optional seasonal display. Unset or `auto` shows Christmas from Dec 15 through Jan 2 UTC. `christmas` forces it on; `off` hides it. Inlined at build time |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google web client id for sign-in on this site. When unset, Google sign-in uses Supabase's hosted OAuth redirect |
 | `PAYSTACK_SECRET_KEY` | Paystack wallet funding |
 | `PAYSTACK_PUBLIC_KEY` | Paystack public key, if required by the client |
@@ -89,6 +90,13 @@ never commit `.env.local`, provider credentials, or service-role keys.
 
 Set production secrets in your hosting provider's environment-variable
 settings, not in source files or `NEXT_PUBLIC_*` variables.
+
+The Christmas display adds a light snowfall overlay, header lights, a Santa
+hat on the Galago mark, and a dismissible greeting on the landing page and
+dashboard. Snow and lights ignore pointer events, and snowfall stays off when
+the visitor prefers reduced motion. After the holidays, leave
+`NEXT_PUBLIC_HOLIDAY_THEME` unset so the date window turns it off, or set
+`NEXT_PUBLIC_HOLIDAY_THEME=off` and redeploy.
 
 `CRON_SECRET` and `ADMIN_API_SECRET` are required on Vercel Production.
 Vercel Cron calls `/api/cron/orders-sync` on the schedule in `vercel.json`

@@ -8,6 +8,7 @@ import { DashboardMenu } from "@/components/DashboardMenu";
 import { DashboardMobileNav } from "@/components/DashboardMobileNav";
 import { DashboardAtmosphere } from "@/components/DashboardAtmosphere";
 import { GalagoChat } from "@/components/GalagoChat";
+import { HolidayBanner } from "@/components/HolidayBanner";
 import { SignInLaunch, SignInLaunchBoot } from "@/components/SignInLaunch";
 import {
   DashboardPageTransition,
@@ -108,6 +109,8 @@ export default async function DashboardLayout({
             />
           </div>
         </header>
+
+        <HolidayBanner slot="dash" />
 
         <main className="relative z-10 flex-1 px-4 sm:px-6 max-w-[1080px] mx-auto w-full pb-[calc(120px+env(safe-area-inset-bottom))] md:pb-14">
           <DashboardPageTransition>{children}</DashboardPageTransition>
