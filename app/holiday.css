@@ -1,0 +1,141 @@
+/* Christmas seasonal displays.
+   Gated by html[data-holiday-theme="christmas"]. Snow sits behind page
+   content so flakes never cross nav, forms, or headlines. */
+
+.galago-santa-hat {
+  display: none;
+}
+html[data-holiday-theme="christmas"] .galago-santa-hat {
+  display: inline;
+}
+html[data-holiday-theme="christmas"] .hero-naira-sticker {
+  top: -52px;
+  right: -3.5%;
+}
+
+html[data-holiday-theme="christmas"] body {
+  background: var(--bl);
+}
+html[data-holiday-theme="christmas"] main.bg-\[var\(--bl\)\] {
+  position: relative;
+  z-index: 1;
+  background-color: transparent;
+}
+html[data-holiday-theme="christmas"] .dash-shell {
+  position: relative;
+  z-index: 1;
+}
+
+.holiday-snow {
+  display: none;
+  pointer-events: none;
+}
+html[data-holiday-theme="christmas"] .holiday-snow {
+  display: block;
+}
+
+.holiday-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+.holiday-snow__flake {
+  position: absolute;
+  top: -24px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.28) 42%,
+    rgba(255, 255, 255, 0) 72%
+  );
+  animation-name: holiday-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.holiday-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 11px 12px 11px 18px;
+  border-radius: 18px;
+  background: var(--li);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: 0 5px 0 var(--ink);
+}
+.holiday-banner__copy {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+.holiday-banner__dismiss {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+}
+.holiday-banner__dismiss:hover {
+  background: #f4f7ff;
+}
+.holiday-banner__dismiss:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.holiday-banner-slot {
+  position: relative;
+  z-index: 21;
+  padding: 4px 16px 14px;
+}
+.holiday-banner-slot--dash {
+  padding: 0 16px 12px;
+}
+
+@keyframes holiday-fall {
+  0% {
+    transform: translate3d(0, -12vh, 0);
+  }
+  50% {
+    transform: translate3d(var(--holiday-sway, 14px), 50vh, 0);
+  }
+  100% {
+    transform: translate3d(var(--holiday-drift, 10px), 114vh, 0);
+  }
+}
+
+@media (max-width: 639px) {
+  .holiday-banner {
+    align-items: flex-start;
+    padding: 12px 12px 12px 14px;
+  }
+  .holiday-banner__copy {
+    font-size: 13px;
+  }
+  .holiday-snow__flake:nth-child(n + 8) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-holiday-theme="christmas"] .holiday-snow,
+  .holiday-snow {
+    display: none;
+  }
+}

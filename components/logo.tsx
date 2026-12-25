@@ -7,9 +7,11 @@
 export function GalagoMark({
   className = "w-8 h-8",
   title = "Galago",
+  festive = true,
 }: {
   className?: string;
   title?: string;
+  festive?: boolean;
 }) {
   return (
     <svg
@@ -67,6 +69,34 @@ export function GalagoMark({
       <circle cx="134" cy="102" r="11" fill="#050506" />
       <circle cx="72" cy="94" r="4" fill="#fff" />
       <circle cx="140" cy="94" r="4" fill="#fff" />
+      {festive ? (
+        <g className="galago-santa-hat" aria-hidden="true">
+          <path
+            d="M72 54c3-26 20-44 46-48 20 8 36 24 44 40 3 8-2 14-11 13-9-13-24-22-42-20-14 2-26 8-37 15z"
+            fill="#DC2626"
+            stroke="#0f0b3b"
+            strokeWidth="4"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <path
+            d="M56 56c12-11 30-16 48-16 20 0 38 7 48 18-6 11-22 16-48 16-26 0-44-7-48-18z"
+            fill="#ffffff"
+            stroke="#0f0b3b"
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          <circle
+            cx="158"
+            cy="50"
+            r="12"
+            fill="#ffffff"
+            stroke="#0f0b3b"
+            strokeWidth="3.5"
+          />
+          <circle cx="154" cy="46" r="3" fill="#f4f7ff" />
+        </g>
+      ) : null}
     </svg>
   );
 }

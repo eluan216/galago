@@ -1,9 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque } from "next/font/google";
 import { SeoJsonLd } from "@/components/SeoJsonLd";
+import { HolidayChrome } from "@/components/HolidayChrome";
 import { site, siteUrl } from "@/components/seo-content";
+import {
+  holidayThemeBootScript,
+  isChristmasThemeActive,
+} from "@/lib/holiday-theme";
 import "./globals.css";
 import "./motion.css";
+import "./holiday.css";
 
 const display = Bricolage_Grotesque({
   subsets: ["latin"],
@@ -97,10 +103,21 @@ export const viewport: Viewport = {
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const christmas = isChristmasThemeActive();
+
   return (
-    <html lang="en-NG" className={display.variable}>
+    <html
+      lang="en-NG"
+      className={display.variable}
+      data-holiday-theme={christmas ? "christmas" : undefined}
+      suppressHydrationWarning
+    >
       <body className="min-h-screen antialiased">
+        <script
+          dangerouslySetInnerHTML={{ __html: holidayThemeBootScript() }}
+        />
         <SeoJsonLd />
+        <HolidayChrome />
         {children}
       </body>
     </html>

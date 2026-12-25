@@ -38,7 +38,7 @@ export function SignupQRCode({
           className="grid place-items-center rounded-xl bg-[var(--bl)]"
           style={{ width: markSize, height: markSize }}
         >
-          <GalagoMark className="h-[72%] w-[72%]" />
+          <GalagoMark className="h-[72%] w-[72%]" festive={false} />
         </span>
       </span>
     </div>

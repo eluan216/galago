@@ -2,6 +2,7 @@ import Link from "next/link";
 import { GalagoMark, GalagoWordmark } from "@/components/logo";
 import { HoldDemo } from "@/components/HoldDemo";
 import { GalagoChat } from "@/components/GalagoChat";
+import { HolidayBanner } from "@/components/HolidayBanner";
 import { SignupQRCode } from "@/components/SignupQRCode";
 import { faqs } from "@/components/seo-content";
 
@@ -80,10 +81,12 @@ export default function HomePage() {
         </div>
       </nav>
 
+      <HolidayBanner />
+
       {/* Hero */}
       <header className="relative pt-8 pb-0 overflow-hidden">
         <div className="max-w-[1180px] mx-auto px-6 relative">
-          <div className="hidden sm:block absolute right-[2%] -top-1 z-[3] bg-[var(--li)] text-[var(--ink)] font-black uppercase leading-none tracking-tight text-[clamp(18px,2.6vw,34px)] px-5 py-4 rounded-[26px] outline outline-2 outline-dashed outline-[var(--ink)] outline-offset-[-8px] rotate-[3deg] text-center pointer-events-none">
+          <div className="hero-naira-sticker hidden sm:block absolute right-[2%] -top-1 z-[3] bg-[var(--li)] text-[var(--ink)] font-black uppercase leading-none tracking-tight text-[clamp(18px,2.6vw,34px)] px-5 py-4 rounded-[26px] outline outline-2 outline-dashed outline-[var(--ink)] outline-offset-[-8px] rotate-[3deg] text-center pointer-events-none">
             Naira +
             <br />
             USDT
