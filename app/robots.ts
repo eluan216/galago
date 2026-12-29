@@ -19,7 +19,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/legal", "/auth/signin", "/auth/signup", "/llms.txt"],
+        allow: ["/", "/legal", "/auth/signup", "/llms.txt"],
         disallow: [
           "/dashboard",
           "/dashboard/",
